@@ -69,6 +69,7 @@
   .page-head h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
   .page-head .sub { margin-top: 4px; }
   .banner { padding: 12px 14px; border-radius: 8px; font-size: .92rem; margin-bottom: 16px; }
+  .banner.info { display: flex; align-items: flex-start; gap: 10px; background: var(--tint); color: var(--ink); margin-bottom: 20px; } .banner.info svg { flex: none; margin-top: 3px; color: var(--blue); }
   .banner.ok { background: var(--ok-bg); color: var(--ok); } .banner.warn { background: var(--warn-bg); color: var(--warn); } .banner.bad { background: var(--bad-bg); color: var(--bad); }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
   .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
@@ -209,6 +210,18 @@
   .copy { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--muted); font: inherit; font-size: .75rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .copy:hover { color: var(--blue); border-color: var(--field); }
   .copy.done { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
+  code, pre.snip { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .86rem; }
+  .tok-form { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .tok-form input { flex: 1 1 220px; max-width: 360px; padding: 8px 11px; border: 1px solid var(--field); border-radius: 8px; background: var(--card); color: var(--ink); }
+  .tok-form .link, .tok-made .link, .tok-list .link { text-decoration: none; font-size: .88rem; } .tok-form .link:hover, .tok-made .link:hover, .tok-list .link:hover { text-decoration: underline; }
+  .tok-made { display: grid; gap: 6px; justify-items: start; padding: 14px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--tint); }
+  .tok-secret { display: flex; gap: 10px; align-items: center; width: 100%; margin: 4px 0; }
+  .tok-secret code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+  .tok-list { overflow-x: auto; } .tok-list th, .tok-list td { white-space: nowrap; }
+  .tok-list td.act { text-align: right; padding-right: 0; white-space: nowrap; } .tok-list td.act .link + .link { margin-left: 14px; }
+  .tok-list .link.danger { color: var(--bad); } .tok-list .skel.line { margin: 10px 0; }
+  pre.snip { margin: 0; padding: 12px 14px; border-top: 1px solid var(--line); overflow-x: auto; white-space: pre; }
+  .tool-list td:first-child { white-space: nowrap; width: 1%; padding-right: 18px; } .tool-list tr:first-child td { border-top: 0; padding-top: 0; }
   .wire-foot { padding: 10px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
   .wire-foot b { color: var(--ink); }
   .wire-box .skel.line { margin: 10px 14px; width: calc(100% - 28px); }
@@ -250,6 +263,7 @@
     main { padding: 20px 16px 60px; }
     .stats { grid-template-columns: 1fr 1fr; } .grid { grid-template-columns: 1fr; }
   }
+  @media (max-width: 600px) { .nav-item svg { display: none; } .nav-item { padding: 8px 6px; font-size: .88rem; } .side { gap: 4px; padding: 10px; } .side .brand { padding-right: 2px; } .side-foot .btn { white-space: nowrap; padding: 8px; font-size: .84rem; } }
   @media (max-width: 600px) { .hide-sm { display: none; } .fields { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -288,6 +302,7 @@
       <nav class="nav" id="nav-firm" aria-label="Sections">
         <button type="button" class="nav-item on" data-tab="usage"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="8"/><rect x="12" y="6" width="3" height="12"/><rect x="17" y="13" width="3" height="5"/></svg>Usage</button>
         <button type="button" class="nav-item" data-tab="billing"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Billing</button>
+        <button type="button" class="nav-item" data-tab="developer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/></svg>Developer</button>
       </nav>
       <div class="side-foot">
         <div class="who"><b id="firm"></b><span id="me"></span></div>
@@ -299,6 +314,7 @@
       <div id="flash" class="banner hidden" role="status"></div>
       <section id="tab-usage">
         <div class="page-head"><div><h1>Usage</h1><div class="sub" id="usage-period"></div></div><span class="tag" id="status"></span></div>
+        <div class="banner info" role="note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span>For more detail, and to bill clients for their usage, open <b>Settings</b>, then <b>Usage</b>, in the Opus Juris app.</span></div>
         <div class="stats">
           <div class="stat"><span class="k" id="st-usage-k">Usage</span><div class="v" id="st-usage"></div><div class="s" id="st-usage-s"></div></div>
           <div class="stat"><span class="k">Tokens left</span><div class="v" id="st-tokens"></div><div class="s" id="st-tokens-s"></div></div>
@@ -354,6 +370,30 @@
         </aside>
         </div>
       </section>
+      <section id="tab-developer" class="hidden">
+        <div class="page-head"><div><h1>Developer</h1><div class="sub">Connect an MCP client to your firm’s cases.</div></div></div>
+        <section class="card">
+          <div class="head"><div><h2>MCP tokens</h2><div class="sub">A token lets an MCP client read your firm’s cases. Keep it secret.</div></div><button type="button" class="btn sm" id="tok-new">Create token</button></div>
+          <form class="tok-form hidden" id="tok-form"><input id="tok-name" type="text" maxlength="60" placeholder="Token name" aria-label="Token name" autocomplete="off"><button class="btn sm" id="tok-create">Create</button><button type="button" class="link" id="tok-cancel">Cancel</button></form>
+          <div class="tok-made hidden" id="tok-made" role="status">
+            <b>Copy your token now</b><span class="sub">It is not shown again.</span>
+            <div class="tok-secret"><code id="tok-value"></code><button type="button" class="copy" id="tok-copy" data-copy=""></button></div>
+            <button type="button" class="link" id="tok-done">Done</button>
+          </div>
+          <div class="tok-list" id="tok-list"></div>
+        </section>
+        <section class="card">
+          <div class="head"><div><h2>Connect</h2><div class="sub">Add the server to your MCP client, with a token in the Authorization header.</div></div></div>
+          <div class="wire-box" id="mcp-connect"></div>
+        </section>
+        <section class="card">
+          <div class="head"><h2>Tools</h2></div>
+          <table class="tool-list"><tbody>
+            <tr><td><code>list_cases</code></td><td>Lists your cases, or finds one by case number or client name. A single match comes back with its details.</td></tr>
+            <tr><td><code>get_case</code></td><td>Returns one case’s details by case number: parties, court, docket number, judge and opposing counsel.</td></tr>
+          </tbody></table>
+        </section>
+      </section>
     </main>
     <main id="main-owner" class="hidden">
       <div id="owner-flash" class="banner hidden" role="status"></div>
@@ -404,6 +444,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script src="config.js?v=3"></script>
-  <script src="app.js?v=42"></script>
+  <script src="app.js?v=43"></script>
 </body>
 </html>

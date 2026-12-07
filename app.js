@@ -178,7 +178,8 @@
     $("signin").classList.add("hidden");
     $("app").classList.remove("hidden");
     showFirm();
-    showTab(location.hash === "#billing" ? "billing" : "usage");
+    devState.loaded = false;
+    showTab(location.hash.slice(1));
     if (!current) skeleton();
     // Coming back from Stripe: ?setup=cs_... when something was added, ?setup=cancel when it was not.
     const q = new URLSearchParams(location.search).get("setup");
@@ -522,17 +523,99 @@
   $("pm-cancel").addEventListener("click", () => showPay(false));
 
   // ── the owner's screen: every account and its terms ──
-  // Usage or Billing, kept in the address (#billing) so a refresh stays put
+  // Usage, Billing or Developer, kept in the address (#billing, #developer) so a refresh stays put
+  const TABS = ["usage", "billing", "developer"];
   function showTab(name) {
-    const billing = name === "billing";
-    $("tab-usage").classList.toggle("hidden", billing);
-    $("tab-billing").classList.toggle("hidden", !billing);
-    document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("on", b.dataset.tab === (billing ? "billing" : "usage")));
-    const want = billing ? "#billing" : "";
+    const tab = TABS.includes(name) ? name : "usage";
+    for (const t of TABS) $("tab-" + t).classList.toggle("hidden", t !== tab);
+    document.querySelectorAll("#nav-firm .nav-item").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+    const want = tab === "usage" ? "" : "#" + tab;
     if (location.hash !== want) history.replaceState(null, "", location.pathname + want);
-    if (!billing && chartState.view === "chart" && current) drawChart();
+    if (tab === "usage" && chartState.view === "chart" && current) drawChart();
+    if (tab === "developer" && !devState.loaded) loadTokens();
   }
-  document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+  document.querySelectorAll("#nav-firm .nav-item").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+  // ── Developer: the firm's MCP tokens and how to connect ──
+  // A token is shown once, when it is made; the list carries only its hint.
+  const devState = { loaded: false, tokens: [], url: "", asking: "", shown: "" };
+  const when = (iso) => (iso ? new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "");
+  function drawTokens() {
+    const host = $("tok-list");
+    if (!devState.loaded) { host.innerHTML = '<span class="skel line"></span><span class="skel line"></span>'; return; }
+    if (!devState.tokens.length) { host.innerHTML = '<div class="empty">No tokens yet.</div>'; return; }
+    host.innerHTML = "<table><thead><tr><th>Name</th><th>Token</th><th>Created</th><th>Last used</th><th></th></tr></thead><tbody>"
+      + devState.tokens.map((t) => "<tr><td>" + esc(t.name) + "</td><td><code>" + esc(t.hint) + "</code></td><td>" + esc(when(t.created_at)) + "</td><td>" + esc(when(t.last_used_at) || "Never") + '</td><td class="act">'
+        + (devState.asking === t.id
+          ? '<button type="button" class="link danger" data-revoke="' + esc(t.id) + '">Revoke token</button><button type="button" class="link" data-keep="1">Keep</button>'
+          : '<button type="button" class="link" data-ask="' + esc(t.id) + '">Revoke</button>')
+        + "</td></tr>").join("") + "</tbody></table>";
+  }
+  function drawConnect() {
+    const url = devState.url || (API + "/mcp");
+    const header = "Authorization: Bearer YOUR_TOKEN";
+    const snippet = JSON.stringify({ mcpServers: { "opus-juris": { type: "http", url, headers: { Authorization: "Bearer YOUR_TOKEN" } } } }, null, 2);
+    const row = (k, v) => '<div class="wire-row"><span class="k">' + esc(k) + '</span><span class="v num">' + esc(v) + '</span><button type="button" class="copy" data-copy="' + esc(v) + '" aria-label="Copy ' + esc(k.toLowerCase()) + '">' + ICON_COPY + "Copy</button></div>";
+    $("mcp-connect").innerHTML = '<div class="wire-head"><span>Server</span></div>' + row("URL", url) + row("Header", header)
+      + '<div class="wire-head"><span>Client settings</span><button type="button" class="link copy" data-copy="' + esc(snippet) + '">Copy</button></div><pre class="snip">' + esc(snippet) + "</pre>";
+  }
+  async function loadTokens() {
+    drawTokens(); drawConnect();
+    try {
+      const j = await call("dev/tokens", { ref }, true);
+      devState.loaded = true; devState.tokens = j.tokens || []; devState.url = j.mcp_url || ""; devState.asking = "";
+      drawTokens(); drawConnect();
+    } catch (err) {
+      if (await expiredOut(err)) return;
+      $("tok-list").innerHTML = '<div class="empty">' + esc(err.message) + "</div>";
+    }
+  }
+  function tokenForm(open) {
+    $("tok-form").classList.toggle("hidden", !open);
+    $("tok-new").classList.toggle("hidden", open);
+    if (open) { $("tok-name").value = ""; $("tok-name").focus(); }
+  }
+  $("tok-new").addEventListener("click", () => { hideMade(); tokenForm(true); });
+  $("tok-cancel").addEventListener("click", () => tokenForm(false));
+  function hideMade() { $("tok-made").classList.add("hidden"); $("tok-value").textContent = ""; $("tok-copy").dataset.copy = ""; devState.shown = ""; }
+  $("tok-done").addEventListener("click", hideMade);
+  $("tok-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("tok-name").value.trim();
+    if (!name) { $("tok-name").focus(); return; }
+    $("tok-create").disabled = true;
+    try {
+      const j = await call("dev/token-create", { ref, name }, true);
+      $("flash").className = "banner hidden";
+      $("tok-value").textContent = j.token;
+      $("tok-copy").dataset.copy = j.token; $("tok-copy").innerHTML = ICON_COPY + "Copy";
+      $("tok-made").classList.remove("hidden");
+      tokenForm(false);
+      // the new token joins the list at once; nothing to wait for
+      if (j.item) { devState.tokens = [j.item].concat(devState.tokens); devState.asking = ""; devState.shown = j.item.id; drawTokens(); }
+    } catch (err) {
+      if (await expiredOut(err)) return;
+      flash("bad", err.message);
+    } finally { $("tok-create").disabled = false; }
+  });
+  $("tok-list").addEventListener("click", async (e) => {
+    const ask = e.target.closest("[data-ask]"), keep = e.target.closest("[data-keep]"), go = e.target.closest("[data-revoke]");
+    if (ask) { devState.asking = ask.dataset.ask; drawTokens(); return; }
+    if (keep) { devState.asking = ""; drawTokens(); return; }
+    if (!go) return;
+    go.disabled = true;
+    try {
+      const id = go.dataset.revoke;
+      await call("dev/token-revoke", { ref, id }, true);
+      $("flash").className = "banner hidden";
+      devState.tokens = devState.tokens.filter((t) => t.id !== id); devState.asking = ""; drawTokens();
+      if (devState.shown === id) hideMade();
+    } catch (err) {
+      if (await expiredOut(err)) return;
+      flash("bad", err.message);
+      devState.asking = ""; drawTokens();
+    }
+  });
   function showFirm() { $("main-owner").classList.add("hidden"); $("nav-owner").classList.add("hidden"); $("main-firm").classList.remove("hidden"); $("nav-firm").classList.remove("hidden"); }
   function oflash(kind, text) { const f = $("owner-flash"); f.className = "banner " + (text ? kind : "hidden"); f.textContent = text || ""; }
   // Firms or Invoices, kept in the address (#invoices) so a refresh stays put
