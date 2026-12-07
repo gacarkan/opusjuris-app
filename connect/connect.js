@@ -1,0 +1,143 @@
+// A person signs in to the firm's MCP server here, sent by their MCP client:
+//   /connect/#req=<the request, signed by the back end>
+// The request rides after the #, so this page's server never sees it. The
+// person types their own Opus Juris account (client code, email, password,
+// and their authenticator code when they have one); the back end checks it
+// with their firm and answers with the address that takes them back to
+// their client. Nothing is kept in this browser.
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var API = String((window.BILLING_CONFIG || {}).apiBase || "").replace(/\/+$/, "");
+  var req = new URLSearchParams(String(location.hash || "").replace(/^#/, "")).get("req") || "";
+  var busy = false;
+  var held = null; // what was typed, kept while the code is asked for
+
+  function show(id) {
+    ["ready", "done", "none"].forEach(function (x) { $(x).classList.toggle("hidden", x !== id); });
+  }
+  function stop(text) {
+    if (text) $("none-text").textContent = text;
+    show("none");
+  }
+  function say(text) { $("err").textContent = text || ""; }
+
+  function post(path, data) {
+    return fetch(API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.status = r.status; return j; }); });
+  }
+
+  if (!req || !API) { stop(); return; }
+  // the request stays in this page's memory, not in the address bar or the history
+  try { history.replaceState(null, "", location.pathname); } catch (_e) { /* the address keeps it */ }
+
+  post("/api/connect/info", { req: req }).then(function (j) {
+    if (!j.ok) { stop(j.error || "Sign-in expired. Start again."); return; }
+    $("client").textContent = j.client || "An app";
+    $("returns").textContent = j.returns_to || "";
+    show("ready");
+    $("ref").focus();
+  }, function () { stop("No connection. Try again."); });
+
+  // the code: six boxes, one digit each, as the app's own code screens draw them.
+  // A digit moves on to the next box; several at once (a paste, a code filled
+  // in by the browser) spread over the boxes from where they land.
+  var boxes = [];
+  function code() { return boxes.map(function (x) { return x.value; }).join(""); }
+  function focusBox(i) { var x = boxes[Math.max(0, Math.min(5, i))]; x.focus(); x.select(); }
+  function codeChanged() {
+    boxes.forEach(function (x) { x.classList.toggle("filled", !!x.value); });
+    $("verify").disabled = code().length !== 6;
+    say("");
+  }
+  function spread(digits, from) {
+    for (var k = 0; k < digits.length && from + k < 6; k++) boxes[from + k].value = digits[k];
+    codeChanged();
+    focusBox(from + digits.length);
+    if (code().length === 6) send(code());
+  }
+  function clearCode() { boxes.forEach(function (x) { x.value = ""; }); codeChanged(); }
+  for (var i = 0; i < 6; i++) {
+    (function (at) {
+      var box = document.createElement("input");
+      box.type = "text";
+      box.inputMode = "numeric";
+      box.autocomplete = at === 0 ? "one-time-code" : "off";
+      box.setAttribute("aria-label", "Digit " + (at + 1));
+      box.addEventListener("focus", function () { box.select(); });
+      box.addEventListener("input", function () {
+        var digits = box.value.replace(/[^0-9]/g, "");
+        box.value = "";
+        if (digits) spread(digits.slice(0, 6 - at), at); else codeChanged();
+      });
+      box.addEventListener("paste", function (e) {
+        var digits = String((e.clipboardData || window.clipboardData).getData("text") || "").replace(/[^0-9]/g, "").slice(0, 6);
+        if (!digits) return;
+        e.preventDefault();
+        if (digits.length === 6) boxes.forEach(function (x) { x.value = ""; });
+        spread(digits.length === 6 ? digits : digits.slice(0, 6 - at), digits.length === 6 ? 0 : at);
+      });
+      box.addEventListener("keydown", function (e) {
+        if (e.key === "Backspace") {
+          e.preventDefault();
+          if (box.value) box.value = ""; else if (at > 0) { boxes[at - 1].value = ""; focusBox(at - 1); }
+          codeChanged();
+        } else if (e.key === "ArrowLeft" && at > 0) { e.preventDefault(); focusBox(at - 1); }
+        else if (e.key === "ArrowRight" && at < 5) { e.preventDefault(); focusBox(at + 1); }
+      });
+      $("code-row").appendChild(box);
+      boxes.push(box);
+    })(i);
+  }
+
+  function send(withCode) {
+    if (busy || !held) return;
+    busy = true;
+    say("");
+    $("sign").disabled = true;
+    $("verify").disabled = true;
+    var data = { req: req, ref: held.ref, email: held.email, password: held.password };
+    if (withCode) data.code = withCode;
+    post("/api/connect/approve", data).then(function (j) {
+      busy = false;
+      $("sign").disabled = false;
+      if (j.ok && j.redirect) {
+        held = null;
+        show("done");
+        location.replace(j.redirect);
+        return;
+      }
+      if (j.ok && j.need === "code") {
+        $("form-sign").classList.add("hidden");
+        $("form-code").classList.remove("hidden");
+        focusBox(0);
+        return;
+      }
+      if (j.status === 400 && /expired/i.test(j.error || "")) { held = null; stop(j.error); return; }
+      if (withCode) { clearCode(); focusBox(0); }
+      say(j.error || "Something went wrong. Try again.");
+    }, function () {
+      busy = false;
+      $("sign").disabled = false;
+      $("verify").disabled = code().length !== 6;
+      say("No connection. Try again.");
+    });
+  }
+
+  $("form-sign").addEventListener("submit", function (e) {
+    e.preventDefault();
+    held = { ref: $("ref").value.trim(), email: $("email").value.trim(), password: $("password").value };
+    send("");
+  });
+  $("form-code").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (code().length === 6) send(code());
+  });
+  $("cancel").addEventListener("click", function () {
+    held = null;
+    post("/api/connect/deny", { req: req }).then(function (j) {
+      if (j.ok && j.redirect) location.replace(j.redirect);
+      else stop("Cancelled.");
+    }, function () { stop("Cancelled."); });
+  });
+})();

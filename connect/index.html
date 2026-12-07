@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in | Opus Juris</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap">
+<style>
+  :root { color-scheme: light dark; --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --field: #cbd5e1; --blue: #2563eb; --blue-dark: #1d4ed8; --tint: #eff6ff; --bad: #b91c1c; --font: "Manrope", "Segoe UI", system-ui, -apple-system, sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0f172a; --card: #1e293b; --ink: #f1f5f9; --muted: #94a3b8; --line: #334155; --field: #475569; --blue: #3b82f6; --blue-dark: #60a5fa; --tint: #172554; --bad: #fca5a5; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+  button, input { font: inherit; }
+  .hidden { display: none !important; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  main { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 32px 16px; }
+  .brand img { display: block; height: 34px; width: auto; }
+  .box { width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 32px 28px 28px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06); }
+  .box h1 { font-size: 1.45rem; margin: 0 0 14px; letter-spacing: -0.015em; }
+  .asks { margin: 0 0 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--tint); font-size: .92rem; overflow-wrap: anywhere; }
+  .asks b { font-weight: 700; }
+  .asks div + div { margin-top: 2px; }
+  .box label { display: block; font-size: .82rem; font-weight: 600; margin: 14px 0 6px; }
+  .box input { width: 100%; padding: 11px 12px; border: 1px solid var(--field); border-radius: 8px; background: var(--card); color: var(--ink); transition: border-color .12s, box-shadow .12s; }
+  .box input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18); }
+  .code-row { display: flex; gap: 8px; justify-content: space-between; margin-top: 4px; }
+  .code-row input { flex: 1 1 0; min-width: 0; max-width: 48px; height: 54px; text-align: center; font-size: 19px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; padding: 0; }
+  .code-row input.filled { border-color: var(--blue); }
+  .btn { display: block; width: 100%; margin-top: 22px; padding: 12px 20px; border: 0; border-radius: 8px; background: var(--blue); color: #fff; font-weight: 600; cursor: pointer; text-align: center; }
+  .btn:hover { background: var(--blue-dark); }
+  .btn:disabled { background: #93c5fd; cursor: default; }
+  .err { color: var(--bad); font-size: .85rem; margin-top: 12px; min-height: 1.2em; }
+  .err:empty { margin-top: 0; min-height: 0; }
+  .alt { margin-top: 16px; font-size: .88rem; text-align: center; }
+  .link { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font-weight: 500; font-size: .82rem; }
+  .link:hover { text-decoration: underline; }
+  .plain { margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <a class="brand" href="https://opusjuris.com" aria-label="Opus Juris"><img src="../assets/logo.png" alt="Opus Juris"></a>
+  <section class="box">
+    <div id="ready" class="hidden">
+      <h1>Sign in</h1>
+      <div class="asks">
+        <div>For <b id="client"></b></div>
+        <div>Returns to <b id="returns"></b></div>
+      </div>
+      <form id="form-sign">
+        <label for="ref">Client code</label>
+        <input id="ref" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required>
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username" required>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button class="btn" id="sign">Sign in</button>
+      </form>
+      <form id="form-code" class="hidden">
+        <label id="code-label">Authenticator code</label>
+        <div class="code-row" id="code-row" aria-labelledby="code-label"></div>
+        <button class="btn" id="verify" disabled>Sign in</button>
+      </form>
+      <div class="err" id="err" role="alert"></div>
+      <div class="alt"><button type="button" class="link" id="cancel">Cancel</button></div>
+    </div>
+    <div id="done" class="hidden">
+      <h1>Signed in</h1>
+      <p class="plain">Return to your app.</p>
+    </div>
+    <div id="none" class="hidden">
+      <h1>Sign in</h1>
+      <p class="plain" id="none-text">Start from your app.</p>
+    </div>
+  </section>
+</main>
+<script src="../config.js"></script>
+<script src="connect.js?v=1"></script>
+</body>
+</html>

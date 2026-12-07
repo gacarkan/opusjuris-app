@@ -556,7 +556,8 @@
     const header = "Authorization: Bearer YOUR_TOKEN";
     const snippet = JSON.stringify({ mcpServers: { "opus-juris": { type: "http", url, headers: { Authorization: "Bearer YOUR_TOKEN" } } } }, null, 2);
     const row = (k, v) => '<div class="wire-row"><span class="k">' + esc(k) + '</span><span class="v num">' + esc(v) + '</span><button type="button" class="copy" data-copy="' + esc(v) + '" aria-label="Copy ' + esc(k.toLowerCase()) + '">' + ICON_COPY + "Copy</button></div>";
-    $("mcp-connect").innerHTML = '<div class="wire-head"><span>Server</span></div>' + row("URL", url) + row("Header", header)
+    $("mcp-connect").innerHTML = '<div class="wire-head"><span>Server</span></div>' + row("URL", url)
+      + '<div class="wire-head"><span>With a token</span></div>' + row("Header", header)
       + '<div class="wire-head"><span>Client settings</span><button type="button" class="link copy" data-copy="' + esc(snippet) + '">Copy</button></div><pre class="snip">' + esc(snippet) + "</pre>";
   }
   async function loadTokens() {
