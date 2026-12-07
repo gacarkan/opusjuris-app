@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open in Opus Juris</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap">
+<style>
+  :root { color-scheme: light dark; --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --field: #cbd5e1; --blue: #2563eb; --blue-dark: #1d4ed8; --tint: #eff6ff; --font: "Manrope", "Segoe UI", system-ui, -apple-system, sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0f172a; --card: #1e293b; --ink: #f1f5f9; --muted: #94a3b8; --line: #334155; --field: #475569; --blue: #3b82f6; --blue-dark: #60a5fa; --tint: #172554; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+  .hidden { display: none !important; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  main { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 32px 16px; }
+  .brand img { display: block; height: 34px; width: auto; }
+  .box { width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 30px 28px 26px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06); }
+  .box h1 { font-size: 1.3rem; margin: 0 0 14px; letter-spacing: -0.015em; }
+  .cite { margin: 0 0 20px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--tint); font-weight: 600; overflow-wrap: anywhere; }
+  .btn { display: block; width: 100%; padding: 12px 20px; border: 0; border-radius: 8px; background: var(--blue); color: #fff; font-weight: 600; text-align: center; text-decoration: none; }
+  .btn:hover { background: var(--blue-dark); }
+  .sub { margin: 14px 0 0; color: var(--muted); font-size: .88rem; }
+  .more { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: .9rem; }
+  .more a { color: var(--blue); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <a class="brand" href="https://opusjuris.com" aria-label="Opus Juris"><img src="../assets/logo.png" alt="Opus Juris"></a>
+  <section class="box">
+    <h1 id="title">Open in Opus Juris</h1>
+    <div id="ready" class="hidden">
+      <p class="cite" id="cite"></p>
+      <a class="btn" id="go" href="#">Open in Opus Juris</a>
+      <p class="sub">Opens in External Research. Opus Juris must be installed and up to date on this computer.</p>
+      <p class="more hidden" id="more"><a id="search" href="#" target="_blank" rel="noopener noreferrer">Search the citation database</a></p>
+    </div>
+    <p class="sub hidden" id="none">Nothing to open.</p>
+  </section>
+</main>
+<script src="open.js?v=1"></script>
+</body>
+</html>
