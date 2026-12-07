@@ -14,8 +14,10 @@
     $("none").classList.remove("hidden");
     return;
   }
+  // the case's name, when the link carries one: shown here, never sent on
+  var name = String(params.get("name") || "").replace(/[\x00-\x1f\x7f<>"`]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
   var target = "opusjuris://open?kind=" + kind + "&cite=" + encodeURIComponent(cite);
-  $("cite").textContent = cite;
+  $("cite").textContent = name ? name + ", " + cite : cite;
   $("go").href = target;
   if (kind === "case") {
     $("search").href = "https://www.courtlistener.com/?q=" + encodeURIComponent(cite);
