@@ -5,11 +5,19 @@
 // and their authenticator code when they have one); the back end checks it
 // with their firm and answers with the address that takes them back to
 // their client. Nothing is kept in this browser.
+// Or Continue with Google: the page leaves for Google, Google returns to the
+// back end, and the back end sends the person here again with
+//   /connect/#req=<the request>&g=<a signed note holding Google's answer>
+// (or &g_err=1), which the page sends in place of a password.
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var API = String((window.BILLING_CONFIG || {}).apiBase || "").replace(/\/+$/, "");
-  var req = new URLSearchParams(String(location.hash || "").replace(/^#/, "")).get("req") || "";
+  var hash = new URLSearchParams(String(location.hash || "").replace(/^#/, ""));
+  var req = hash.get("req") || "";
+  var fromGoogle = hash.get("g") || "";
+  var googleFailed = hash.get("g_err") === "1";
+  var googleOn = false;
   var busy = false;
   var held = null; // what was typed, kept while the code is asked for
 
@@ -35,9 +43,26 @@
     if (!j.ok) { stop(j.error || "Sign-in expired. Start again."); return; }
     $("client").textContent = j.client || "An app";
     $("returns").textContent = j.returns_to || "";
+    googleOn = !!j.google;
+    $("google-block").classList.toggle("hidden", !googleOn);
     show("ready");
+    if (fromGoogle) {
+      // back from Google: sign in with its answer at once
+      held = { google: fromGoogle };
+      fromGoogle = "";
+      signing(true);
+      send("");
+      return;
+    }
+    if (googleFailed) say("Google sign-in did not finish.");
     $("ref").focus();
   }, function () { stop("No connection. Try again."); });
+
+  // while Google's answer is checked, nothing to type
+  function signing(on) {
+    $("form-sign").classList.toggle("hidden", on);
+    $("google-block").classList.toggle("hidden", on || !googleOn);
+  }
 
   // the code: six boxes, one digit each, as the app's own code screens draw them.
   // A digit moves on to the next box; several at once (a paste, a code filled
@@ -96,7 +121,7 @@
     say("");
     $("sign").disabled = true;
     $("verify").disabled = true;
-    var data = { req: req, ref: held.ref, email: held.email, password: held.password };
+    var data = held.google ? { req: req, google: held.google } : { req: req, ref: held.ref, email: held.email, password: held.password };
     if (withCode) data.code = withCode;
     post("/api/connect/approve", data).then(function (j) {
       busy = false;
@@ -109,15 +134,18 @@
       }
       if (j.ok && j.need === "code") {
         $("form-sign").classList.add("hidden");
+        $("google-block").classList.add("hidden");
         $("form-code").classList.remove("hidden");
         focusBox(0);
         return;
       }
       if (j.status === 400 && /expired/i.test(j.error || "")) { held = null; stop(j.error); return; }
       if (withCode) { clearCode(); focusBox(0); }
+      else if (held.google) { held = null; signing(false); $("ref").focus(); }
       say(j.error || "Something went wrong. Try again.");
     }, function () {
       busy = false;
+      if (held && held.google && !withCode) { held = null; signing(false); }
       $("sign").disabled = false;
       $("verify").disabled = code().length !== 6;
       say("No connection. Try again.");
@@ -132,6 +160,23 @@
   $("form-code").addEventListener("submit", function (e) {
     e.preventDefault();
     if (code().length === 6) send(code());
+  });
+  $("google").addEventListener("click", function () {
+    if (busy) return;
+    busy = true;
+    say("");
+    $("google").disabled = true;
+    post("/api/connect/google", { req: req, ref: $("ref").value.trim() }).then(function (j) {
+      if (j.ok && j.url) { location.assign(j.url); return; }
+      busy = false;
+      $("google").disabled = false;
+      if (j.status === 400 && /expired/i.test(j.error || "")) { stop(j.error); return; }
+      say(j.error || "Something went wrong. Try again.");
+    }, function () {
+      busy = false;
+      $("google").disabled = false;
+      say("No connection. Try again.");
+    });
   });
   $("cancel").addEventListener("click", function () {
     held = null;
