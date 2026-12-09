@@ -394,9 +394,9 @@
             <tr><td><code>validate_citations</code></td><td>Checks the cases, statutes and court rules cited in a text against the library. Returns a table with a result and links for each.</td></tr>
             <tr><td><code>ask_research</code></td><td>Puts a question of law to your firm’s research assistants. Returns the answer and a table of the authorities it cites, with links. A follow-up in the same conversation remembers the questions before it. Counts against your usage; name a case and the cost is recorded under that case.</td></tr>
             <tr><td><code>search_authorities</code></td><td>Finds statutes, court rules and regulations by number or by words: the U.S. Code, federal rules and local rules, and the states.</td></tr>
-            <tr><td><code>read_authority</code></td><td>Returns the text of a statute, court rule or regulation by its citation, with the subsection asked for shown first.</td></tr>
+            <tr><td><code>read_authority</code></td><td>Returns the text of a statute, court rule or regulation by its citation, with the subsection asked for shown first. Each read uses 0.001 of your tokens, once a day for the same one, under a case when one is named; searching is free.</td></tr>
             <tr><td><code>search_opinions</code></td><td>Finds court decisions by citation or case name, narrowed by jurisdiction, court level, circuit or court. Short summaries on request; summaries count against your usage, under a case when one is named.</td></tr>
-            <tr><td><code>read_opinion</code></td><td>Returns the text of a court decision with its page marks, so a pin cite can be read off the text.</td></tr>
+            <tr><td><code>read_opinion</code></td><td>Returns the text of a court decision with its page marks, so a pin cite can be read off the text. Each read uses 0.001 of your tokens, once a day for the same decision, under a case when one is named.</td></tr>
             <tr><td><code>check_quotations</code></td><td>Checks each quotation in a text against the decision it cites: confirmed, found at another page, worded differently, or not found.</td></tr>
             <tr><td><code>table_of_authorities</code></td><td>Lists the cases, statutes and court rules a text cites, one entry each, with page numbers when the text has page breaks.</td></tr>
             <tr><td><code>list_case_notes</code></td><td>Lists the notes on a case’s saved drafts and files, with who wrote each and when.</td></tr>
@@ -421,7 +421,7 @@
             <tr><td><code>save_trial_exhibit</code></td><td>Adds an exhibit to the tracker or changes one: marking, ruling, witness, and a PDF from the case folder.</td></tr>
             <tr><td><code>list_case_motions</code></td><td>Lists a case’s motions as Case Explorer marks them, and a motion’s documents.</td></tr>
             <tr><td><code>whats_new_in_case</code></td><td>Lists the files and notes added to a case since a date.</td></tr>
-            <tr><td><code>local_rules</code></td><td>Lists a federal court’s local rules, or the ones that match, and reads one.</td></tr>
+            <tr><td><code>local_rules</code></td><td>Lists a federal court’s local rules, or the ones that match, and reads one. Listing is free; reading a rule uses 0.001 of your tokens.</td></tr>
             <tr><td><code>word_count_check</code></td><td>Counts the words of a case file, with and without the caption and signatures for a Word document.</td></tr>
             <tr><td><code>check_brief_quotations</code></td><td>Checks each quotation in a brief in the case folder against the decision it cites.</td></tr>
           </tbody></table>
