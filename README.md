@@ -5,7 +5,19 @@ seats, and to manage billing (a card or bank account, invoices). One static
 page, no build, published to GitHub Pages from `main` at app.opusjuris.com.
 The Sign in link on www.opusjuris.com points here.
 
-- `index.html`, `app.js`: the page. `config.js`: the vendor project's public URL
+- `index.html`, `app.js`: the page.
+- `join/` and `member/` (`member/member.js`, `member/member.css`): MCP-only
+  members (one person, no firm, $95 a month after a 7-day trial). `/join/`
+  registers (name, email, emailed code); `/member/` is their sign-in and
+  account: the membership, cards (at least one active; the default is
+  charged), how to connect Claude or ChatGPT, invoices. Back end:
+  `/api/member/...` (see "MCP-only members" in the back end's README).
+- `agreement/`: the MCP Membership Agreement members accept on `/join/` (a
+  checkbox; the back end refuses a registration without it). Its version is
+  `TERMS_VERSION` in `member/member.js` and in the back end's `members.py`.
+- `connect/`: the MCP sign-in page; "MCP member" signs a member in with an
+  emailed code instead of a client code and password.
+- `config.js`: the vendor project's public URL
   and anon key (public by design) and `apiBase`, the back end's address.
 - Sign in: Account Ref No + admin email, then a one-time code emailed to that
   address. The code is checked by Supabase Auth; the back end then checks that

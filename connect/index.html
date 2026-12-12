@@ -67,6 +67,14 @@
         <label for="password">Password</label>
         <input id="password" type="password" autocomplete="current-password" required>
         <button class="btn" id="sign">Sign in</button>
+        <div class="alt"><button type="button" class="link" id="as-member">MCP member? Sign in with your email</button></div>
+      </form>
+      <form id="form-member" class="hidden">
+        <p class="plain">Your Opus Juris MCP membership. We email you a code.</p>
+        <label for="member-email">Email</label>
+        <input id="member-email" type="email" autocomplete="email" required>
+        <button class="btn" id="member-send">Email me a code</button>
+        <div class="alt"><button type="button" class="link" id="as-firm">A firm's account? Sign in with your client code</button></div>
       </form>
       <form id="form-code" class="hidden">
         <label id="code-label">Authenticator code</label>
@@ -87,6 +95,6 @@
   </section>
 </main>
 <script src="../config.js"></script>
-<script src="connect.js?v=2"></script>
+<script src="connect.js?v=3"></script>
 </body>
 </html>

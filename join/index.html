@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join Opus Juris MCP | Opus Juris</title>
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../member/member.css?v=2">
+</head>
+<body data-page="join">
+<main class="center">
+  <a class="brand" href="https://opusjuris.com" aria-label="Opus Juris"><img src="../assets/logo.png" alt="Opus Juris"></a>
+  <section class="box">
+    <form id="form-start">
+      <h1>Join Opus Juris MCP</h1>
+      <p>Opus Juris legal research inside Claude and ChatGPT.</p>
+      <div class="offer">
+        <b><span id="price">$95</span> a month after a <span id="trial">7</span>-day free trial</b>
+        <ul>
+          <li>Research answers with checked citations</li>
+          <li>Citation and quotation validation</li>
+          <li>Read cases, statutes and court rules</li>
+        </ul>
+      </div>
+      <label for="name">Full name</label>
+      <input id="name" autocomplete="name" maxlength="120" required>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" required>
+      <label class="agree"><input type="checkbox" id="agree" required> <span>I have read and agree to the <a href="../agreement/" target="_blank" rel="noopener">MCP Membership Agreement</a>, including automatic monthly renewal, price changes on notice and usage limits.</span></label>
+      <button class="btn wide" id="send">Continue</button>
+      <div class="alt">Already a member? <a href="../member/">Sign in</a></div>
+    </form>
+    <form id="form-code" class="hidden">
+      <h1>Check your email</h1>
+      <p>Enter the six digits we sent to <b id="sent-to"></b>.</p>
+      <div class="code-row" id="code-row" aria-label="Sign-in code"></div>
+      <button class="btn wide" id="verify" disabled>Continue</button>
+      <div class="alt"><button type="button" class="link muted" id="back">Use a different email</button></div>
+    </form>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+  <div class="foot"><a href="https://opusjuris.com">opusjuris.com</a><a href="https://opusjuris.com/privacy">Privacy</a><a href="mailto:support@opusjuris.com">Help</a></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script src="../config.js?v=3"></script>
+<script src="../member/member.js?v=2"></script>
+</body>
+</html>

@@ -121,7 +121,9 @@
     say("");
     $("sign").disabled = true;
     $("verify").disabled = true;
-    var data = held.google ? { req: req, google: held.google } : { req: req, ref: held.ref, email: held.email, password: held.password };
+    var data = held.google ? { req: req, google: held.google }
+      : held.member ? { req: req, member: true, email: held.email }
+      : { req: req, ref: held.ref, email: held.email, password: held.password };
     if (withCode) data.code = withCode;
     post("/api/connect/approve", data).then(function (j) {
       busy = false;
@@ -156,6 +158,42 @@
     e.preventDefault();
     held = { ref: $("ref").value.trim(), email: $("email").value.trim(), password: $("password").value };
     send("");
+  });
+  // An MCP-only member (no firm): their email, then the code emailed to it.
+  function asMember(on) {
+    $("form-sign").classList.toggle("hidden", on);
+    $("google-block").classList.toggle("hidden", on || !googleOn);
+    $("form-member").classList.toggle("hidden", !on);
+    $("form-code").classList.add("hidden");
+    $("code-label").textContent = "Authenticator code";
+    say("");
+    (on ? $("member-email") : $("ref")).focus();
+  }
+  $("as-member").addEventListener("click", function () { asMember(true); });
+  $("as-firm").addEventListener("click", function () { held = null; asMember(false); });
+  $("form-member").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (busy) return;
+    var email = $("member-email").value.trim();
+    busy = true;
+    say("");
+    $("member-send").disabled = true;
+    post("/api/connect/member-code", { req: req, email: email }).then(function (j) {
+      busy = false;
+      $("member-send").disabled = false;
+      if (j.status === 400 && /expired/i.test(j.error || "")) { stop(j.error); return; }
+      if (!j.ok) { say(j.error || "Something went wrong. Try again."); return; }
+      held = { member: true, email: email };
+      $("code-label").textContent = "Code sent to " + email;
+      $("form-member").classList.add("hidden");
+      $("form-code").classList.remove("hidden");
+      clearCode();
+      focusBox(0);
+    }, function () {
+      busy = false;
+      $("member-send").disabled = false;
+      say("No connection. Try again.");
+    });
   });
   $("form-code").addEventListener("submit", function (e) {
     e.preventDefault();
