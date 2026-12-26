@@ -20,7 +20,7 @@
   const usd = (n) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(n) || 0);
   // The MCP Membership Agreement version the Join page shows (../agreement/);
   // the back end refuses a registration that names any other.
-  const TERMS_VERSION = "1.0";
+  const TERMS_VERSION = "1.1";
   const day = (secs) => (secs ? new Date(secs * 1000).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "");
 
   async function call(action, data, authed) {
