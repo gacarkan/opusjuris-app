@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="member.css?v=4">
+<link rel="stylesheet" href="member.css?v=5">
 </head>
 <body data-page="member">
 <main class="center hidden" id="signin">
@@ -59,6 +59,16 @@
       </div>
     </section>
 
+    <section class="card" id="areas-card">
+      <div class="head"><div><h2>Practice areas</h2><div class="sub">What you practice. The first is required, and you can change them at any time.</div></div></div>
+      <div class="areas">
+        <div><label for="area1">Main practice area</label><select id="area1"></select></div>
+        <div><label for="area2">Second <span class="opt">optional</span></label><select id="area2"></select></div>
+        <div><label for="area3">Third <span class="opt">optional</span></label><select id="area3"></select></div>
+      </div>
+      <div class="areas-foot"><button type="button" class="btn quiet" id="save-areas">Save</button><span class="sub" id="areas-said" role="status"></span></div>
+    </section>
+
     <section class="card">
       <div class="head"><div><h2>Cards</h2><div class="sub">Your account always keeps at least one active card. The default card is charged each month.</div></div></div>
       <div class="cards" id="cards"><span class="skel line"></span><span class="skel line"></span></div>
@@ -89,6 +99,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script src="https://js.stripe.com/v3/"></script>
 <script src="../config.js?v=3"></script>
-<script src="member.js?v=4"></script>
+<script src="member.js?v=5"></script>
 </body>
 </html>

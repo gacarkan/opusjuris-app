@@ -21,6 +21,30 @@
   // The MCP Membership Agreement version the Join page shows (../agreement/);
   // the back end refuses a registration that names any other.
   const TERMS_VERSION = "1.1";
+  // Practice areas (the owner, 2026-12-27: "ask the user to choose three practice areas they have (one is mandatory and general practice is ok
+  // too, the second and third are optional) they can change this in their accounts too"). The list is the back end's (members.py
+  // PRACTICE_AREAS), read from it; this copy is what the page shows when it cannot be read.
+  let areaList = ["General Practice", "Administrative Law", "Appellate", "Bankruptcy", "Business and Corporate", "Civil Litigation", "Civil Rights",
+    "Commercial Litigation", "Construction", "Consumer Protection", "Criminal Defense", "Education", "Elder Law", "Employment and Labor", "Environmental",
+    "Estate Planning and Probate", "Family Law", "Government and Municipal", "Health Care", "Immigration", "Insurance", "Intellectual Property",
+    "Landlord and Tenant", "Personal Injury", "Real Estate", "Securities", "Social Security and Disability", "Tax", "Workers' Compensation", "Other"];
+  const AREA_IDS = ["area1", "area2", "area3"];
+  function fillAreas(chosen) {
+    AREA_IDS.forEach((id, i) => {
+      const s = $(id);
+      if (!s) return;
+      const now = chosen ? (chosen[i] || "") : s.value;
+      s.innerHTML = '<option value="">' + (i ? "None" : "Choose one") + "</option>" + areaList.map((a) => "<option>" + esc(a) + "</option>").join("");
+      s.value = areaList.includes(now) ? now : "";
+    });
+  }
+  const areasChosen = () => AREA_IDS.map((id) => $(id).value).filter(Boolean);
+  function areasProblem() {
+    const all = areasChosen();
+    if (!$("area1").value) return "Choose your main practice area.";
+    if (new Set(all).size !== all.length) return "Choose each practice area once.";
+    return "";
+  }
   const day = (secs) => (secs ? new Date(secs * 1000).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "");
 
   async function call(action, data, authed) {
@@ -99,8 +123,10 @@
     $("send").disabled = true;
     try {
       if (PAGE === "join") {
+        const why = areasProblem();
+        if (why) { say(why); $("send").disabled = false; return; }
         if (!$("agree").checked) { say("Read and accept the MCP Membership Agreement to join."); $("send").disabled = false; return; }
-        await call("join", { email, name: $("name").value.trim(), accept_terms: true, terms_version: TERMS_VERSION });
+        await call("join", { email, name: $("name").value.trim(), practice_areas: areasChosen(), accept_terms: true, terms_version: TERMS_VERSION });
       }
       else await call("request-code", { email });
       showCode();
@@ -122,6 +148,8 @@
   $("back").addEventListener("click", () => { clearCode(); showStart(""); });
 
   if (PAGE === "join") {
+    fillAreas();
+    call("areas").then((j) => { if (Array.isArray(j.areas) && j.areas.length) { areaList = j.areas; fillAreas(); } }, () => {});
     // a member already signed in in this tab goes straight to their page
     sb.auth.getSession().then(({ data }) => { if (data && data.session) location.href = "../member/"; });
     return;
@@ -188,6 +216,7 @@
     if (j.next_charge && !["canceled", "incomplete_expired", "pending"].includes(j.status)) facts.push([j.cancel_at_period_end ? "Ends on" : "Next charge", day(j.next_charge) + (j.cancel_at_period_end ? "" : ", " + usd(j.monthly_usd))]);
     facts.push(["Tools in Claude and ChatGPT", j.serving ? "On" : "Off"]);
     $("facts").innerHTML = facts.map((f) => "<div><span>" + esc(f[0]) + "</span>" + esc(f[1]) + "</div>").join("");
+    renderAreas(j);
     renderCards(j);
     $("mcp-url").textContent = j.mcp_url || "";
     $("connect-card").classList.toggle("hidden", !j.serving);
@@ -220,6 +249,27 @@
     const rows = $("facts");
     rows.insertAdjacentHTML("afterbegin", "<div><span>" + (ended ? "Ended on" : "Suspended on") + "</span>" + esc(j.blocked_on ? day(j.blocked_on) : "Now") + "</div>");
   }
+
+  // The member's practice areas: shown, and changed with Save. A choice not saved yet is left as it is when the page reads again.
+  let areasDirty = false;
+  function renderAreas(j) {
+    if (Array.isArray(j.practice_area_choices) && j.practice_area_choices.length) areaList = j.practice_area_choices;
+    const have = Array.isArray(j.practice_areas) ? j.practice_areas : [];
+    if (!areasDirty) fillAreas(have);
+    if (!have.length && !areasDirty) $("areas-said").textContent = "Choose your main practice area.";
+  }
+  AREA_IDS.forEach((id) => $(id).addEventListener("change", () => { areasDirty = true; $("areas-said").textContent = ""; }));
+  $("save-areas").addEventListener("click", async () => {
+    const why = areasProblem();
+    if (why) { $("areas-said").textContent = why; return; }
+    $("save-areas").disabled = true;
+    try {
+      const j = await call("practice-areas", { areas: areasChosen() }, true);
+      areasDirty = false; renderAreas(j);
+      $("areas-said").textContent = "Saved.";
+    } catch (err) { if (await expiredOut(err)) return; $("areas-said").textContent = err.message; }
+    finally { $("save-areas").disabled = false; }
+  });
 
   function renderCards(j) {
     const cards = j.cards || [];

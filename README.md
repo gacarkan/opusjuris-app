@@ -10,7 +10,8 @@ The Sign in link on www.opusjuris.com points here.
   members (one person, no firm, $95 a month after a 7-day trial). `/join/`
   registers (name, email, emailed code); `/member/` is their sign-in and
   account: the membership, cards (at least one active; the default is
-  charged), how to connect Claude or ChatGPT, invoices. Back end:
+  charged), their practice areas (asked on `/join/`: one required, two more
+  optional; changed on `/member/`), how to connect Claude or ChatGPT, invoices. Back end:
   `/api/member/...` (see "MCP-only members" in the back end's README).
 - `agreement/`: the MCP Membership Agreement members accept on `/join/` (a
   checkbox; the back end refuses a registration without it). Its version is

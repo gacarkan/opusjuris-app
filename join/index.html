@@ -6,7 +6,7 @@
 <title>Join Opus Juris MCP | Opus Juris</title>
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="../member/member.css?v=2">
+<link rel="stylesheet" href="../member/member.css?v=5">
 </head>
 <body data-page="join">
 <main class="center">
@@ -27,6 +27,12 @@
       <input id="name" autocomplete="name" maxlength="120" required>
       <label for="email">Email</label>
       <input id="email" type="email" autocomplete="email" required>
+      <label for="area1">Main practice area</label>
+      <select id="area1" required></select>
+      <label for="area2">Second practice area <span class="opt">optional</span></label>
+      <select id="area2"></select>
+      <label for="area3">Third practice area <span class="opt">optional</span></label>
+      <select id="area3"></select>
       <label class="agree"><input type="checkbox" id="agree" required> <span>I have read and agree to the <a href="../agreement/" target="_blank" rel="noopener">MCP Membership Agreement</a>, including automatic monthly renewal, price changes on notice and usage limits.</span></label>
       <button class="btn wide" id="send">Continue</button>
       <div class="alt">Already a member? <a href="../member/">Sign in</a></div>
@@ -44,6 +50,6 @@
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script src="../config.js?v=3"></script>
-<script src="../member/member.js?v=4"></script>
+<script src="../member/member.js?v=5"></script>
 </body>
 </html>

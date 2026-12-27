@@ -2,7 +2,7 @@
 @media (prefers-color-scheme: dark) { :root { --bg: #0f172a; --card: #1e293b; --ink: #f1f5f9; --muted: #94a3b8; --line: #334155; --field: #475569; --blue: #3b82f6; --blue-dark: #60a5fa; --tint: #172554; --ok: #86efac; --ok-bg: #14532d; --warn: #fcd34d; --warn-bg: #451a03; --bad: #fca5a5; --bad-bg: #450a0a; } }
 * { box-sizing: border-box; }
 body { margin: 0; font: 16px/1.5 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
-button, input { font: inherit; }
+button, input, select { font: inherit; }
 .hidden { display: none !important; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 a { color: var(--blue); }
@@ -19,6 +19,14 @@ a { color: var(--blue); }
 .box label { display: block; font-size: .82rem; font-weight: 600; margin: 14px 0 6px; }
 .box input { width: 100%; padding: 11px 12px; border: 1px solid var(--field); border-radius: 8px; background: var(--card); color: var(--ink); }
 .box input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18); }
+/* practice areas: on the Join page and on the member's own page */
+.box select, .areas select { width: 100%; padding: 11px 12px; border: 1px solid var(--field); border-radius: 8px; background: var(--card); color: var(--ink); }
+.box select:focus, .areas select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18); }
+.opt { font-weight: 500; color: var(--muted); }
+.areas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+.areas label { display: block; font-size: .82rem; font-weight: 600; margin: 0 0 6px; }
+.areas-foot { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+@media (max-width: 640px) { .areas { grid-template-columns: minmax(0, 1fr); } }
 .code-row { display: flex; gap: 8px; justify-content: space-between; margin-top: 14px; }
 .code-row input { flex: 1 1 0; min-width: 0; max-width: 48px; height: 54px; text-align: center; font-size: 19px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; padding: 0; }
 .code-row input.filled { border-color: var(--blue); }
