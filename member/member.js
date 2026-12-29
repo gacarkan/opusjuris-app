@@ -119,6 +119,26 @@
     $("form-code").classList.remove("hidden");
     clearCode();
     focusBox(0);
+    holdAgain(false);
+  }
+  // A new code can be asked for a minute after the last one was sent (the owner, 2026-12-29): the sign-in service
+  // refuses one asked for sooner, and the back end does not pass that on, so the page would say "sent" when none was.
+  const AGAIN_S = 60;
+  let againTick = null;
+  function holdAgain(sent) {
+    const b = $("again");
+    let left = AGAIN_S;
+    const show = () => { b.textContent = (sent ? "Code sent. Another in " : "Send a new code in ") + left + "s"; };
+    clearInterval(againTick);
+    b.disabled = true;
+    show();
+    againTick = setInterval(() => {
+      left -= 1;
+      if (left > 0) { show(); return; }
+      clearInterval(againTick);
+      b.textContent = "Send a new code";
+      b.disabled = false;
+    }, 1000);
   }
   // What is missing, said under its own field; the first one takes the focus.
   function startProblems() {
@@ -155,9 +175,8 @@
   $("again").addEventListener("click", async () => {
     say("");
     $("again").disabled = true;
-    try { await call("request-code", { email }); clearCode(); focusBox(0); $("again").textContent = "Code sent"; }
-    catch (err) { say(err.message); }
-    setTimeout(() => { $("again").textContent = "Send a new code"; $("again").disabled = false; }, 15000);
+    try { await call("request-code", { email }); clearCode(); focusBox(0); holdAgain(true); }
+    catch (err) { say(err.message); $("again").disabled = false; }
   });
   async function verify() {
     const code = codeValue();
@@ -369,7 +388,16 @@
         clientSecret: j.client_secret,
         onComplete: async () => {
           closeCardForm();
-          try { const r = await call("card-added", { session_id: j.session_id }, true); flash("ok", r.started ? startedText() : "Your card was saved."); await refresh(); }
+          // "Saved" and "your trial has started" are said once the page shows the card and the trial, not before
+          // (the owner, 2026-12-29); a warning the page raises about the membership itself is left standing.
+          const SAVING = "Saving your card.";
+          flash("ok", SAVING);
+          try {
+            const r = await call("card-added", { session_id: j.session_id }, true);
+            const said = r.started ? startedText() : "Your card was saved.";
+            await refresh();
+            if ($("flash").textContent === SAVING) flash("ok", said);
+          }
           catch (err) { if (await expiredOut(err)) return; flash("bad", err.message); }
         },
       });
