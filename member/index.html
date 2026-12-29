@@ -7,26 +7,28 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="member.css?v=5">
+<link rel="stylesheet" href="member.css?v=6">
 </head>
 <body data-page="member">
 <main class="center hidden" id="signin">
-  <a class="brand" href="https://opusjuris.com" aria-label="Opus Juris"><img src="../assets/logo.png" alt="Opus Juris"></a>
+  <a class="brand" href="https://opusjuris.com" aria-label="Opus Juris"><picture><source srcset="../assets/logo-dark.png" media="(prefers-color-scheme: dark)"><img src="../assets/logo.png" alt="Opus Juris"></picture></a>
   <section class="box">
-    <form id="form-start">
+    <form id="form-start" novalidate>
       <h1>Sign in</h1>
       <p>Your Opus Juris MCP membership.</p>
-      <label for="email">Email</label>
-      <input id="email" type="email" autocomplete="email" required>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="email" inputmode="email" required>
+      </div>
       <button class="btn wide" id="send">Continue</button>
       <div class="alt">Not a member yet? <a href="../join/">Join</a> &middot; A firm? <a href="../">Firm sign-in</a></div>
     </form>
-    <form id="form-code" class="hidden">
+    <form id="form-code" class="hidden" novalidate>
       <h1>Check your email</h1>
       <p>Enter the six digits we sent to <b id="sent-to"></b>.</p>
-      <div class="code-row" id="code-row" aria-label="Sign-in code"></div>
+      <div class="code-row" id="code-row" role="group" aria-label="Sign-in code"></div>
       <button class="btn wide" id="verify" disabled>Sign in</button>
-      <div class="alt"><button type="button" class="link muted" id="back">Use a different email</button></div>
+      <div class="alt two"><button type="button" class="link" id="again">Send a new code</button><button type="button" class="link muted" id="back">Use a different email</button></div>
     </form>
     <div class="err" id="err" role="alert"></div>
   </section>
@@ -35,8 +37,8 @@
 
 <div id="account" class="hidden">
   <header class="top">
-    <a class="brand" href="https://opusjuris.com" aria-label="Opus Juris"><img src="../assets/logo.png" alt="Opus Juris"></a>
-    <div class="who"><b id="me-name"></b><span id="me-email"></span><br><button type="button" class="link muted" id="signout">Sign out</button></div>
+    <a class="brand" href="https://opusjuris.com" aria-label="Opus Juris"><picture><source srcset="../assets/logo-dark.png" media="(prefers-color-scheme: dark)"><img src="../assets/logo.png" alt="Opus Juris"></picture></a>
+    <div class="who"><span class="me"><b id="me-name"></b><span id="me-email"></span></span><button type="button" class="link muted" id="signout">Sign out</button></div>
   </header>
   <div class="page">
     <h1>Your MCP membership</h1>
@@ -62,9 +64,9 @@
     <section class="card" id="areas-card">
       <div class="head"><div><h2>Practice areas</h2><div class="sub">What you practice. The first is required, and you can change them at any time.</div></div></div>
       <div class="areas">
-        <div><label for="area1">Main practice area</label><select id="area1"></select></div>
-        <div><label for="area2">Second <span class="opt">optional</span></label><select id="area2"></select></div>
-        <div><label for="area3">Third <span class="opt">optional</span></label><select id="area3"></select></div>
+        <div class="field"><label for="area1">Main practice area</label><select id="area1" required></select></div>
+        <div class="field"><label for="area2">Second <span class="opt">optional</span></label><select id="area2"></select></div>
+        <div class="field"><label for="area3">Third <span class="opt">optional</span></label><select id="area3"></select></div>
       </div>
       <div class="areas-foot"><button type="button" class="btn quiet" id="save-areas">Save</button><span class="sub" id="areas-said" role="status"></span></div>
     </section>
@@ -99,6 +101,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script src="https://js.stripe.com/v3/"></script>
 <script src="../config.js?v=3"></script>
-<script src="member.js?v=5"></script>
+<script src="forms.js?v=6"></script>
+<script src="member.js?v=6"></script>
 </body>
 </html>

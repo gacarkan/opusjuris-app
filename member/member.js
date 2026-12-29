@@ -15,6 +15,8 @@
     { auth: { storage: window.sessionStorage, storageKey: "oj-member-auth" } });
   const API = String(cfg.apiBase || "").replace(/\/+$/, "");
   const $ = (id) => document.getElementById(id);
+  // The menus, the warnings under a field and the questions are drawn by forms.js, not by the browser.
+  const ui = window.OJForms;
   const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const money = (cents) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format((cents || 0) / 100);
   const usd = (n) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(n) || 0);
@@ -37,6 +39,7 @@
       s.innerHTML = '<option value="">' + (i ? "None" : "Choose one") + "</option>" + areaList.map((a) => "<option>" + esc(a) + "</option>").join("");
       s.value = areaList.includes(now) ? now : "";
     });
+    ui.refresh();
   }
   const areasChosen = () => AREA_IDS.map((id) => $(id).value).filter(Boolean);
   function areasProblem() {
@@ -63,6 +66,7 @@
     return j;
   }
   const say = (text) => { $("err").textContent = text || ""; };
+  AREA_IDS.forEach((id) => { if ($(id)) ui.pick($(id)); });
 
   // ── the code: six boxes, as the firm portal draws them ──
   const DIGITS = 6;
@@ -116,31 +120,54 @@
     clearCode();
     focusBox(0);
   }
+  // What is missing, said under its own field; the first one takes the focus.
+  function startProblems() {
+    const list = [];
+    if (PAGE === "join" && !$("name").value.trim()) list.push([$("name"), "Enter your name."]);
+    const to = $("email").value.trim();
+    if (!to) list.push([$("email"), "Enter your email."]);
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) list.push([$("email"), "Enter a valid email address."]);
+    if (PAGE === "join") {
+      const why = areasProblem();
+      if (why) list.push([$("area1"), why]);
+      if (!$("agree").checked) list.push([$("agree"), "Read and accept the MCP Membership Agreement to join."]);
+      ["name", "area1", "agree"].forEach((id) => ui.problem($(id), ""));
+    }
+    ui.problem($("email"), "");
+    list.forEach((p) => ui.problem(p[0], p[1]));
+    if (list.length) ui.focus(list[0][0]);
+    return list.length;
+  }
+  function busy(id, on) { $(id).disabled = on; $(id).classList.toggle("busy", on); }
   $("form-start").addEventListener("submit", async (e) => {
     e.preventDefault();
     say("");
+    if (startProblems()) return;
     email = $("email").value.trim().toLowerCase();
-    $("send").disabled = true;
+    busy("send", true);
     try {
-      if (PAGE === "join") {
-        const why = areasProblem();
-        if (why) { say(why); $("send").disabled = false; return; }
-        if (!$("agree").checked) { say("Read and accept the MCP Membership Agreement to join."); $("send").disabled = false; return; }
-        await call("join", { email, name: $("name").value.trim(), practice_areas: areasChosen(), accept_terms: true, terms_version: TERMS_VERSION });
-      }
+      if (PAGE === "join") await call("join", { email, name: $("name").value.trim(), practice_areas: areasChosen(), accept_terms: true, terms_version: TERMS_VERSION });
       else await call("request-code", { email });
       showCode();
     } catch (err) { say(err.message); }
-    $("send").disabled = false;
+    busy("send", false);
+  });
+  $("again").addEventListener("click", async () => {
+    say("");
+    $("again").disabled = true;
+    try { await call("request-code", { email }); clearCode(); focusBox(0); $("again").textContent = "Code sent"; }
+    catch (err) { say(err.message); }
+    setTimeout(() => { $("again").textContent = "Send a new code"; $("again").disabled = false; }, 15000);
   });
   async function verify() {
     const code = codeValue();
     if (verifying || code.length !== DIGITS) return;
     verifying = true;
-    $("verify").disabled = true;
+    busy("verify", true);
     const { data, error } = await sb.auth.verifyOtp({ email, token: code, type: "email" });
     verifying = false;
-    if (error || !data || !data.session) { say("That code is wrong or has expired. Check it, or ask for a new one."); clearCode(); focusBox(0); return; }
+    busy("verify", false);
+    if (error || !data || !data.session) { clearCode(); focusBox(0); say("That code is wrong or has expired. Check it, or ask for a new one."); return; }
     if (PAGE === "join") { location.href = "../member/#welcome"; return; }
     enter();
   }
@@ -149,6 +176,12 @@
 
   if (PAGE === "join") {
     fillAreas();
+    // one menu to start with; the second and the third come when asked for
+    $("more-areas").addEventListener("click", () => {
+      const f = document.querySelector("[data-extra].hidden");
+      if (f) { f.classList.remove("hidden"); ui.focus(f.querySelector("select")); }
+      $("more-areas").classList.toggle("hidden", !document.querySelector("[data-extra].hidden"));
+    });
     call("areas").then((j) => { if (Array.isArray(j.areas) && j.areas.length) { areaList = j.areas; fillAreas(); } }, () => {});
     // a member already signed in in this tab goes straight to their page
     sb.auth.getSession().then(({ data }) => { if (data && data.session) location.href = "../member/"; });
@@ -261,7 +294,7 @@
   AREA_IDS.forEach((id) => $(id).addEventListener("change", () => { areasDirty = true; $("areas-said").textContent = ""; }));
   $("save-areas").addEventListener("click", async () => {
     const why = areasProblem();
-    if (why) { $("areas-said").textContent = why; return; }
+    if (why) { ui.problem($("area1"), why); ui.focus($("area1")); return; }
     $("save-areas").disabled = true;
     try {
       const j = await call("practice-areas", { areas: areasChosen() }, true);
@@ -293,7 +326,7 @@
     if (!b) return;
     const id = b.dataset.default || b.dataset.remove;
     if (!id) return;
-    if (b.dataset.remove && !confirm("Remove this card from your account?")) return;
+    if (b.dataset.remove && !(await ui.ask({ title: "Remove this card?", text: "It will be taken off your account.", yes: "Remove card", no: "Keep it", danger: true }))) return;
     b.disabled = true;
     try {
       if (b.dataset.default) { await call("default-card", { card: id }, true); flash("ok", "That card is now your default."); }
@@ -349,7 +382,7 @@
   // Cancel (Agreement 11): no further charges; access to the end of the paid period or the trial.
   async function setCancel(undo) {
     const b = $(undo ? "resume" : "cancel");
-    if (!undo && !confirm("Cancel your membership? You keep access until the end of the period already paid, and you will not be charged again.")) return;
+    if (!undo && !(await ui.ask({ title: "Cancel your membership?", text: "You keep access until the end of the period already paid, and you will not be charged again.", yes: "Cancel membership", no: "Keep my membership", danger: true }))) return;
     b.disabled = true;
     try {
       const j = await call("cancel", { undo }, true);

@@ -13,6 +13,10 @@ The Sign in link on www.opusjuris.com points here.
   charged), their practice areas (asked on `/join/`: one required, two more
   optional; changed on `/member/`), how to connect Claude or ChatGPT, invoices. Back end:
   `/api/member/...` (see "MCP-only members" in the back end's README).
+- `member/forms.js`: the menus (with a search box, over a plain `<select>`), the
+  warning under each field and the "are you sure" question, used by `/join/` and
+  `/member/` in place of the browser's own. Raise the `?v=` on `member.css`,
+  `forms.js` and `member.js` together when any of them changes.
 - `agreement/`: the MCP Membership Agreement members accept on `/join/` (a
   checkbox; the back end refuses a registration without it). Its version is
   `TERMS_VERSION` in `member/member.js` and in the back end's `members.py`.
