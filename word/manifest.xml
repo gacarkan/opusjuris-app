@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Opus Juris Word: the manifest of the add-in sold on its own (no desktop app). The pane is this site's
+     page /word/taskpane.html; nothing is served from the person's computer.
+
+     Its Id is its own, not the desktop app's bridge add-in's (that one is made for each machine), so the two
+     can be installed side by side; the group, button and menu ids are its own too.
+
+     An installer gives each computer its random machine id by adding it to the two addresses of the pane below
+     (SourceLocation and Taskpane.Url, the same in both): .../word/taskpane.html?machine=<the id>. Without it
+     the pane makes an id and keeps it in its own storage.
+
+     AppDomains: the sign-in window starts and ends on this site and passes through the server
+     (api.opusjuris.com) and, for "Continue with Microsoft", Microsoft's sign-in. A site not listed here would be
+     opened in the browser instead of the window, and the sign-in would not come back.
+
+     Word keeps a ribbon icon by its address: a new mark later needs new file names, and a higher Version makes
+     Word drop what it kept of the ribbon.
+
+     The shared runtime is kept (the right-click commands run in the pane's own page). Windows desktop Word only for now. -->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+           xsi:type="TaskPaneApp">
+  <Id>a0fe8217-d716-43bd-88ed-e2dcb3588e28</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>Opus Juris</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="Opus Juris Word" />
+  <Description DefaultValue="Check citations, read opinions, statutes and court rules, and draft with the Opus Juris assistant, in Word." />
+  <IconUrl DefaultValue="https://app.opusjuris.com/word/assets/oj-ribbon-32.png" />
+  <HighResolutionIconUrl DefaultValue="https://app.opusjuris.com/word/assets/oj-ribbon-80.png" />
+  <SupportUrl DefaultValue="https://www.opusjuris.com" />
+  <AppDomains>
+    <AppDomain>https://app.opusjuris.com</AppDomain>
+    <AppDomain>https://api.opusjuris.com</AppDomain>
+    <AppDomain>https://login.microsoftonline.com</AppDomain>
+    <AppDomain>https://login.live.com</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Document" />
+  </Hosts>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://app.opusjuris.com/word/taskpane.html" />
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Requirements>
+      <bt:Sets DefaultMinVersion="1.1">
+        <bt:Set Name="SharedRuntime" MinVersion="1.1" />
+      </bt:Sets>
+    </Requirements>
+    <Hosts>
+      <Host xsi:type="Document">
+        <Runtimes>
+          <Runtime resid="Taskpane.Url" lifetime="long" />
+        </Runtimes>
+        <DesktopFormFactor>
+          <FunctionFile resid="Taskpane.Url" />
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="OpusJurisWordGroup">
+                <Label resid="group.label" />
+                <Icon>
+                  <bt:Image size="16" resid="icon16" />
+                  <bt:Image size="32" resid="icon32" />
+                  <bt:Image size="80" resid="icon80" />
+                </Icon>
+                <Control xsi:type="Button" id="OpusJurisWordOpenBtn">
+                  <Label resid="open.label" />
+                  <Supertip>
+                    <Title resid="open.label" />
+                    <Description resid="open.desc" />
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="icon16" />
+                    <bt:Image size="32" resid="icon32" />
+                    <bt:Image size="80" resid="icon80" />
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>OpusJurisWordPane</TaskpaneId>
+                    <SourceLocation resid="Taskpane.Url" />
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+          <ExtensionPoint xsi:type="ContextMenu">
+            <OfficeMenu id="ContextMenuText">
+              <Control xsi:type="Menu" id="OpusJurisWordContextMenu">
+                <Label resid="ctx.label" />
+                <Supertip>
+                  <Title resid="ctx.label" />
+                  <Description resid="ctx.desc" />
+                </Supertip>
+                <Icon>
+                  <bt:Image size="16" resid="icon16" />
+                  <bt:Image size="32" resid="icon32" />
+                  <bt:Image size="80" resid="icon80" />
+                </Icon>
+                <Items>
+                  <Item id="OpusJurisWordShortformItem">
+                    <Label resid="ctx.shortform.label" />
+                    <Supertip>
+                      <Title resid="ctx.shortform.label" />
+                      <Description resid="ctx.shortform.desc" />
+                    </Supertip>
+                    <Action xsi:type="ExecuteFunction">
+                      <FunctionName>ctxShortform</FunctionName>
+                    </Action>
+                  </Item>
+                  <Item id="OpusJurisWordDraftItem">
+                    <Label resid="ctx.draft.label" />
+                    <Supertip>
+                      <Title resid="ctx.draft.label" />
+                      <Description resid="ctx.draft.desc" />
+                    </Supertip>
+                    <Action xsi:type="ExecuteFunction">
+                      <FunctionName>ctxDraft</FunctionName>
+                    </Action>
+                  </Item>
+                </Items>
+              </Control>
+            </OfficeMenu>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="icon16" DefaultValue="https://app.opusjuris.com/word/assets/oj-ribbon-16.png" />
+        <bt:Image id="icon32" DefaultValue="https://app.opusjuris.com/word/assets/oj-ribbon-32.png" />
+        <bt:Image id="icon80" DefaultValue="https://app.opusjuris.com/word/assets/oj-ribbon-80.png" />
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Taskpane.Url" DefaultValue="https://app.opusjuris.com/word/taskpane.html" />
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="group.label" DefaultValue="Opus Juris" />
+        <bt:String id="open.label" DefaultValue="Draft" />
+        <bt:String id="ctx.label" DefaultValue="Opus Juris" />
+        <bt:String id="ctx.shortform.label" DefaultValue="Convert to short form" />
+        <bt:String id="ctx.draft.label" DefaultValue="Draft with Opus Juris" />
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="open.desc" DefaultValue="Open Opus Juris Word." />
+        <bt:String id="ctx.desc" DefaultValue="Opus Juris tools for the selected text." />
+        <bt:String id="ctx.shortform.desc" DefaultValue="Convert the selected citations to Bluebook short form." />
+        <bt:String id="ctx.draft.desc" DefaultValue="Open the pane to draft with the selection as context." />
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

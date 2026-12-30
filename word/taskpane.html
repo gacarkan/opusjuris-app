@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Opus Juris Word</title>
+  <!-- Office.js from Microsoft's own address, as an add-in must. Nothing else on this page comes from another site. -->
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="stylesheet" href="taskpane.css?v=5d7a1f63bf" />
+  <link rel="stylesheet" href="oj-viewers.css?v=58f447ce9f" />
+  <link rel="stylesheet" href="word.css?v=e14567e521" />
+</head>
+<body>
+  <header class="appbar">
+    <img id="brandLogo" class="brand-logo" src="assets/oj-ribbon-32.png" alt="" />
+    <span id="brandWord" class="brand-word">Opus Juris</span>
+    <button id="ojBalance" class="oj-balance" type="button" hidden data-tooltip="Your balance. Open your account"></button>
+    <span id="connDot" class="conn-dot" data-tooltip="Connecting"></span>
+  </header>
+  <div id="ojNotice" class="oj-notice" hidden></div>
+  <div id="status" class="status" hidden></div>
+  <main id="panel" class="panel" hidden></main>
+  <div id="ojWorking" class="oj-working" hidden></div>
+  <!-- The desktop app's own helper scripts (copied by the build), then what runs in the pane with no server,
+       the client, the adapter, the pane itself, and the standalone pane's own screens. -->
+  <script src="lib/cite-highlight.js?v=283cdd64f7"></script>
+  <script src="lib/citations.js?v=cf4f4836e2"></script>
+  <script src="lib/editor-text.js?v=c55549c62d"></script>
+  <script src="lib/statute-key.js?v=8ff343b960"></script>
+  <script src="lib/cfr-key.js?v=f6054bc4e8"></script>
+  <script src="lib/rules-key.js?v=258c32615e"></script>
+  <script src="lib/statutes.js?v=c097afc641"></script>
+  <script src="lib/bluebook.js?v=c494efa142"></script>
+  <script src="lib/authority-spans.js?v=4628b005d2"></script>
+  <script src="lib/analysis-ask-ai.js?v=e32094f176"></script>
+  <script src="lib/redline.js?v=90a6d06ab0"></script>
+  <script src="lib/analysis-edits.js?v=d7dd2a7b3c"></script>
+  <script src="lib/analysis-panels.js?v=eb34286f31"></script>
+  <script src="lib/authority-text.js?v=009a452b1b"></script>
+  <script src="lib/citing.js?v=b254467bde"></script>
+  <script src="lib/oj-local.js?v=092921bb52"></script>
+  <script src="oj-client.js?v=3f87004e9d"></script>
+  <script src="oj-bridge.js?v=b66f3cf164"></script>
+  <script src="oj-shell.js?v=98e99712eb"></script>
+  <script src="taskpane.js?v=f337490381"></script>
+  <script src="oj-viewers.js?v=f6d1b58cc9"></script>
+  <script src="oj-tools.js?v=f2a8ed45b0"></script>
+</body>
+</html>

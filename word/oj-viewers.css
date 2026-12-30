@@ -1,0 +1,189 @@
+/* Opus Juris Word: the Opinions panel and the Statute viewer (oj-viewers.js). Only what the pane's own style
+   sheet does not have; every selector starts at .ojv. The look is the desktop app's and the portal reader's. */
+.ojv { --ojv-z: 1; --ojv-ink: #1e293b; --ojv-ink2: #475569; --ojv-mute: #64748b; --ojv-line: #e2e8f0; --ojv-ctl: #cbd5e1;
+  --ojv-soft: #f8fafc; --ojv-hover: #f1f5f9; --ojv-card: #ffffff; --ojv-link: #1d4ed8; --ojv-link-line: #93c5fd; --ojv-sel: #eff6ff;
+  color: var(--ojv-ink); font-size: 13px; line-height: 1.45; }
+.ojv [hidden] { display: none !important; }
+.ojv button { font-family: inherit; }
+
+/* the search on top */
+.ojv-searchrow { display: flex; align-items: stretch; gap: 6px; }
+.ojv-searchrow .search-box { flex: 1 1 auto; min-width: 0; }
+.ojv-searchrow .search-input { padding-left: 10px; width: 100%; }
+.ojv-go { flex: 0 0 auto; }
+.ojv-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.ojv-pick { display: contents; }
+.ojv-jbtn { max-width: 100%; overflow: hidden; }
+.ojv-jbtn .ojv-jlab { color: var(--ojv-mute); font-weight: 500; }
+.ojv-jbtn .ojv-jval { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ojv-jnote { flex: 1 0 100%; order: 8; font-size: 11.5px; }
+.ojv-jlist { flex: 1 0 100%; order: 9; border: 1px solid var(--ojv-ctl); border-radius: 8px; background: var(--ojv-card); padding: 6px; box-shadow: 0 8px 24px rgba(15, 23, 42, .12); }
+.ojv-jopts { max-height: 240px; overflow: auto; margin-top: 6px; }
+.ojv-jopt { display: flex; align-items: center; gap: 2px; border-radius: 6px; }
+.ojv-jopt:hover, .ojv-jwide:hover { background: var(--ojv-hover); }
+.ojv-jopt.ojv-on, .ojv-jwide.ojv-on { background: var(--ojv-sel); }
+.ojv-jname { flex: 1 1 auto; min-width: 0; text-align: left; border: 0; background: none; padding: 5px 6px; font-size: 12.5px; color: var(--ojv-ink); cursor: pointer; border-radius: 6px; }
+.ojv-jwide { display: block; width: 100%; font-weight: 600; }
+.ojv-on > .ojv-jname, .ojv-jwide.ojv-on { color: var(--ojv-link); font-weight: 600; }
+.ojv-star { flex: 0 0 auto; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; padding: 0; cursor: pointer; color: #94a3b8; border-radius: 6px; }
+.ojv-star svg { fill: none; }
+.ojv-star:hover { color: #b45309; }
+.ojv-star[aria-pressed=true] { color: #d97706; }
+.ojv-star[aria-pressed=true] svg { fill: currentColor; }
+.ojv-filters { margin-top: 8px; border: 1px solid var(--ojv-line); border-radius: 8px; background: var(--ojv-card); padding: 8px 10px; }
+.ojv-flab { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ojv-mute); margin: 6px 0 4px; }
+.ojv-flab:first-child { margin-top: 0; }
+.ojv-checks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.ojv-ck { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--ojv-ink2); cursor: pointer; }
+.ojv-msg { margin-top: 8px; }
+.ojv-msg:empty { display: none; }
+.ojv-hint { margin-top: 10px; line-height: 1.5; }
+.ojv-count { margin-top: 10px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ojv-mute); }
+.ojv-where { margin-top: 2px; }
+.ojv-view { margin-top: 2px; }
+
+/* the rows of a search */
+.ojv-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.ojv-row { border: 1px solid var(--ojv-line); border-radius: 8px; background: var(--ojv-card); padding: 9px 11px; cursor: pointer; }
+.ojv-row:hover, .ojv-row:focus { border-color: #bfdbfe; background: #f8fbff; outline: none; }
+.ojv-row-name { font-size: 13px; font-weight: 600; color: #0f172a; line-height: 1.35; overflow-wrap: anywhere; }
+.ojv-row-cite { font-size: 12px; color: var(--ojv-link); margin-top: 2px; overflow-wrap: anywhere; }
+.ojv-row-meta { font-size: 11px; color: var(--ojv-mute); margin-top: 2px; }
+.ojv-nf { margin-left: 8px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #b91c1c; white-space: nowrap; }
+
+/* the row over an opened decision or section: Back, find, text size. It stays in view while the text scrolls. */
+.ojv-bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0 6px; background: var(--ojv-soft); }
+.ojv-bar:empty { display: none; }
+.ojv-back { gap: 3px; padding-left: 6px; }
+.ojv-find { flex: 1 1 120px; min-width: 0; display: inline-flex; align-items: center; gap: 4px; }
+.ojv-findin { flex: 1 1 auto; min-width: 0; padding: 4px 8px; font-size: 12px; }
+.ojv-findn { flex: 0 0 auto; font-size: 11px; white-space: nowrap; }
+.ojv-ib { flex: 0 0 auto; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--ojv-ctl); border-radius: 6px; background: var(--ojv-card); color: var(--ojv-ink2); padding: 0; cursor: pointer; }
+.ojv-ib:hover { background: var(--ojv-hover); }
+.ojv-seg { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--ojv-ctl); border-radius: 8px; overflow: hidden; }
+.ojv-seg button { font-size: 12px; border: 0; border-left: 1px solid var(--ojv-ctl); background: var(--ojv-card); color: #334155; padding: 4px 8px; cursor: pointer; }
+.ojv-seg button:first-child { border-left: 0; }
+.ojv-seg button:hover:not([aria-pressed=true]) { background: var(--ojv-hover); }
+.ojv-seg button[aria-pressed=true] { background: var(--ojv-sel); color: var(--ojv-link); font-weight: 600; }
+.ojv-libtog[aria-pressed=true] { background: var(--ojv-sel); color: var(--ojv-link); border-color: #bfdbfe; }
+.ojv-hit { background: #fef08a; color: inherit; border-radius: 2px; }
+.ojv-hit.ojv-cur { background: #fb923c; }
+
+/* what is opened: its name, its links, its facts */
+.ojv-ttl { font-size: 15px; line-height: 1.35; margin: 4px 0 4px; overflow-wrap: anywhere; }
+.ojv-ttl .ojv-tn { font-weight: 700; color: var(--ojv-ink); }
+.ojv-ttl .ojv-tc { color: var(--ojv-ink2); }
+.ojv-lawttl .ojv-tn { color: var(--ojv-link); }
+.ojv-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 6px; }
+.ojv-lk { border: 0; background: none; padding: 0; font-size: 12px; color: var(--ojv-link); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ojv-lk:hover { color: #1e3a8a; }
+.ojv-citingmsg:empty { display: none; }
+.ojv-citingmsg { margin: 0 0 6px; }
+.ojv-det { border: 1px solid var(--ojv-line); border-radius: 8px; background: var(--ojv-card); padding: 8px 10px; margin: 0 0 8px; font-size: 12.5px; color: var(--ojv-ink2); }
+.ojv-meta { color: var(--ojv-ink); margin-bottom: 4px; }
+.ojv-fact { margin-top: 2px; overflow-wrap: anywhere; }
+.ojv-lb { font-weight: 600; color: var(--ojv-mute); }
+.ojv-label { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ojv-mute); margin: 10px 0 4px; }
+.ojv-nheld { margin: 10px 0 6px; color: var(--ojv-ink2); }
+.ojv-wait { margin: 12px 0; }
+.ojv-note { margin-top: 6px; }
+.ojv-note:empty { display: none; }
+.ojv-more { margin-top: 8px; }
+
+/* the text itself */
+.ojv-text { font-size: calc(13px * var(--ojv-z)); line-height: 1.7; color: var(--ojv-ink); overflow-wrap: anywhere; }
+.ojv-optext { background: var(--ojv-card); border: 1px solid var(--ojv-ctl); border-radius: 6px; padding: 12px 14px; }
+.ojv-optext p { margin: 0 0 calc(6pt * var(--ojv-z)); white-space: pre-line; }
+.ojv-optext p:last-child { margin-bottom: 0; }
+.ojv-text .pg { font-size: 10.5px; color: var(--ojv-mute); background: var(--ojv-soft); border: 1px solid var(--ojv-line); border-radius: 3px; padding: 0 3px; margin: 0 2px; white-space: nowrap; scroll-margin-top: 52px; }
+.ojv-text .pg.ojv-at { background: #fef9c3; border-color: #f1d86b; color: #92710b; font-weight: 600; }
+.ojv-cite { color: var(--ojv-link); text-decoration: none; border-bottom: 1px dotted var(--ojv-link-line); cursor: pointer; }
+.ojv-cite:hover, .ojv-cite:focus { border-bottom-style: solid; outline: none; }
+.ojv-lawtext { font-size: calc(13.6px * var(--ojv-z)); line-height: 1.6; color: var(--ojv-ink2); }
+.ojv-lawtext .lv { margin: 1.6em 0 0; margin: 1lh 0 0; }
+.ojv-lawtext .lv:first-child { margin-top: 0; }
+.ojv-lawtext .lv.bul + .lv.bul { margin-top: 0; }
+.ojv-lawtext .lv2 { padding-left: 14px; }
+.ojv-lawtext .lv3 { padding-left: 28px; }
+.ojv-lawtext .lv4 { padding-left: 42px; }
+.ojv-lawtext .num { font-weight: 650; color: var(--ojv-ink); margin-right: .2em; }
+.ojv-notes { font-size: calc(12px * var(--ojv-z)); line-height: 1.55; color: var(--ojv-mute); white-space: pre-line; overflow-wrap: anywhere; }
+.ojv-crumbs { font-size: 12px; color: var(--ojv-mute); margin: 2px 0 6px; overflow-wrap: anywhere; }
+.ojv-crumbs .ojv-sep { color: var(--ojv-ctl); }
+.ojv-citedprov { border: 1px solid #f1d86b; background: #fef9c3; border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
+.ojv-citedprov .ojv-lb { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #92710b; margin-bottom: 4px; }
+.ojv-citedprov .ojv-tx { white-space: pre-wrap; font-size: calc(13px * var(--ojv-z)); }
+
+/* the Statute viewer: the library tree on the left of the text; in a narrow pane it stands above it */
+.ojv-results { margin-top: 8px; }
+.ojv-results:empty { display: none; }
+.ojv-lawgrid { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; }
+.ojv-rail { display: none; flex: 0 0 42%; max-width: 230px; min-width: 0; position: sticky; top: 0; border-right: 1px solid var(--ojv-line); padding-right: 8px; }
+.ojv-libopen > .ojv-rail { display: block; }
+.ojv-railhd { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ojv-mute); margin: 2px 0 6px; }
+.ojv-tree { max-height: calc(100vh - 150px); min-height: 80px; overflow: auto; font-size: 12.5px; }
+.ojv-sec { flex: 1 1 0; min-width: 0; }
+.ojv-sec > .ojv-bar { padding-top: 0; }
+.ojv-trow { display: flex; align-items: flex-start; gap: 3px; padding: 3px 4px; border-radius: 6px; cursor: pointer; color: var(--ojv-ink2); line-height: 1.4; }
+.ojv-trow:hover, .ojv-trow:focus { background: var(--ojv-hover); outline: none; }
+.ojv-trow.ojv-active { background: var(--ojv-sel); color: var(--ojv-link); }
+.ojv-tcaret { flex: 0 0 14px; width: 14px; height: 18px; display: inline-flex; align-items: center; justify-content: center; color: #94a3b8; transition: transform .12s ease; }
+.ojv-tcaret svg { width: 9px; height: 9px; stroke: currentColor; fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ojv-tcaret.ojv-open { transform: rotate(90deg); }
+.ojv-tcaret.ojv-leaf { visibility: hidden; }
+.ojv-tlabel { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ojv-tlabel .ojv-tn { font-weight: 650; color: var(--ojv-ink); margin-right: .3em; white-space: nowrap; }
+.ojv-trow.ojv-active .ojv-tn, .ojv-trow.ojv-active .ojv-th { color: var(--ojv-link); }
+.ojv-tkids { margin-left: 10px; }
+.ojv-tload { padding: 3px 6px; color: var(--ojv-mute); font-style: italic; font-size: 12px; }
+@media (max-width: 400px) {
+  .ojv-lawgrid { display: block; }
+  .ojv-rail { position: static; max-width: none; border-right: 0; padding-right: 0; border-bottom: 1px solid var(--ojv-line); padding-bottom: 8px; margin-bottom: 10px; }
+  .ojv-tree { max-height: 38vh; }
+}
+
+/* the decisions citing a case: the list is drawn by the portal's citing.js, with its own class names */
+.ojv-citing .hide { display: none; }
+.ojv-citing .cgh { font-size: 14px; line-height: 1.35; margin: 4px 0 2px; overflow-wrap: anywhere; }
+.ojv-citing .cgh .cgl, .ojv-citing .cgh .cgc { color: var(--ojv-ink2); }
+.ojv-citing .cgh .cgn { font-weight: 700; }
+.ojv-citing .cgs { font-size: 12.5px; color: var(--ojv-ink2); margin: 0 0 10px; }
+.ojv-citing .cgbar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--ojv-line); margin: 0 0 6px; }
+.ojv-citing .cgbar .sg.pub, .ojv-citing .cgleg .d.pub { background: #16a34a; }
+.ojv-citing .cgbar .sg.unp, .ojv-citing .cgleg .d.unp { background: #d97706; }
+.ojv-citing .cgbar .sg.oth, .ojv-citing .cgleg .d.oth { background: #94a3b8; }
+.ojv-citing .cgleg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--ojv-ink2); margin: 0 0 10px; }
+.ojv-citing .cgleg .lg { display: inline-flex; align-items: center; gap: 5px; }
+.ojv-citing .cgleg .d { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.ojv-citing .cgleg .n { font-weight: 600; color: var(--ojv-ink); }
+.ojv-citing .cgctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+.ojv-citing .cgfind { flex: 1 1 160px; min-width: 0; padding: 5px 8px; border: 1px solid var(--ojv-ctl); border-radius: 8px; font: inherit; font-size: 12.5px; color: var(--ojv-ink); background: var(--ojv-card); outline: none; }
+.ojv-citing .cgfind:focus { border-color: #93c5fd; box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+.ojv-citing .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--ojv-ctl); border-radius: 8px; overflow: hidden; }
+.ojv-citing .seg button { font-size: 12px; border: 0; border-left: 1px solid var(--ojv-ctl); background: var(--ojv-card); color: #334155; padding: 4px 8px; cursor: pointer; }
+.ojv-citing .seg button:first-child { border-left: 0; }
+.ojv-citing .seg button[aria-pressed=true] { background: var(--ojv-sel); color: var(--ojv-link); font-weight: 600; }
+.ojv-citing .btn { background: var(--ojv-card); color: #334155; border-color: var(--ojv-ctl); font-size: 12px; font-weight: 500; padding: 4px 10px; }
+.ojv-citing .btn:hover { background: var(--ojv-hover); }
+.ojv-citing .cgcourt { margin: 0 0 8px; }
+.ojv-citing .more { margin-top: 8px; }
+.ojv-citing .cgcb { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ojv-citing .cgcl { margin-top: 6px; border: 1px solid var(--ojv-ctl); border-radius: 8px; padding: 6px; max-height: 220px; overflow: auto; background: var(--ojv-card); box-shadow: 0 8px 24px rgba(15, 23, 42, .12); }
+.ojv-citing .cgcl .opt { padding: 4px 6px; border-radius: 4px; cursor: pointer; font-size: 12.5px; }
+.ojv-citing .cgcl .opt:hover, .ojv-citing .cgcl .opt:focus { background: var(--ojv-sel); outline: none; }
+.ojv-citing .cgcl .opt[aria-selected=true] { font-weight: 600; }
+.ojv-citing .cgnote { font-size: 12px; color: var(--ojv-ink2); margin: 0 0 4px; }
+.ojv-citing .cgnote:empty { display: none; }
+.ojv-citing .cggrp { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ojv-mute); margin: 12px 0 2px; }
+.ojv-citing .cgrow { padding: 9px 0; border-top: 1px solid var(--ojv-line); }
+.ojv-citing .cglist > .cgrow:first-child { border-top: 0; }
+.ojv-citing .cgrow a.cgname { font-weight: 600; color: var(--ojv-ink); cursor: pointer; text-decoration: none; overflow-wrap: anywhere; }
+.ojv-citing .cgrow a.cgname:hover, .ojv-citing .cgrow a.cgname:focus, .ojv-citing .cgrow a.cgname.open { color: var(--ojv-link); text-decoration: underline; outline: none; }
+.ojv-citing .cgcite { font-family: Consolas, "Courier New", monospace; font-size: 12px; color: var(--ojv-ink); overflow-wrap: anywhere; }
+.ojv-citing .cgmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--ojv-ink2); margin-top: 2px; }
+.ojv-citing .cgmeta .sep { color: var(--ojv-ctl); }
+.ojv-citing .cgmeta .cgn { font-weight: 600; color: var(--ojv-mute); font-size: 11px; }
+.ojv-citing .pill { display: inline-block; font-size: 11px; font-weight: 500; line-height: 1.5; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--ojv-line); background: var(--ojv-soft); color: var(--ojv-ink2); white-space: nowrap; }
+.ojv-citing .pill.good { color: #15803d; border-color: #c9e9d5; background: #f5fbf7; }
+.ojv-citing .pill.bad { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
+.ojv-citing .pill.warn { color: #b45309; border-color: #f3e0bd; background: #fffbf3; }

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Opus Juris Word: sign in</title>
+  <style>
+    body { font-family: "Segoe UI", system-ui, sans-serif; margin: 3rem auto; max-width: 26rem; padding: 0 1.25rem; color: #1b2a41; }
+    h1 { font-size: 1.15rem; margin: 0 0 .75rem; }
+    p { font-size: .95rem; line-height: 1.5; color: #475569; }
+  </style>
+</head>
+<body>
+  <h1>Opus Juris Word</h1>
+  <p id="say">Opening the sign-in page...</p>
+  <!-- The first page of the pane's sign-in window (Office asks that it be on the
+       add-in's own site). It hands the request the pane made to the server's
+       sign-in, and to nowhere else: the address is fixed here and only the
+       named parts of the request are passed on. -->
+  <script>
+    (function () {
+      "use strict";
+      var AUTHORIZE = "https://api.opusjuris.com/oauth/authorize";
+      var NAMES = ["client_id", "redirect_uri", "response_type", "code_challenge", "code_challenge_method", "state", "scope"];
+      var given = {}, parts = String(location.hash || "").replace(/^#/, "").split("&");
+      for (var i = 0; i < parts.length; i++) {
+        var at = parts[i].indexOf("=");
+        if (at > 0) { try { given[decodeURIComponent(parts[i].slice(0, at))] = decodeURIComponent(parts[i].slice(at + 1)); } catch (_) {} }
+      }
+      var ok = given.client_id && given.code_challenge && given.state && given.scope === "word" &&
+        given.redirect_uri === location.origin + "/word/signed-in.html";
+      if (!ok) { document.getElementById("say").textContent = "This page opens from the Opus Juris pane in Word. Close it and choose Sign in there."; return; }
+      var q = [];
+      for (var n = 0; n < NAMES.length; n++) if (given[NAMES[n]]) q.push(NAMES[n] + "=" + encodeURIComponent(given[NAMES[n]]));
+      location.replace(AUTHORIZE + "?" + q.join("&"));
+    })();
+  </script>
+</body>
+</html>

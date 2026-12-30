@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Opus Juris Word</title>
+  <!-- Office.js from Microsoft's own address, as an add-in must. Nothing else on this page comes from another site. -->
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="stylesheet" href="taskpane.css" />
+  <link rel="stylesheet" href="oj-viewers.css" />
+  <link rel="stylesheet" href="word.css" />
+</head>
+<body>
+  <header class="appbar">
+    <img id="brandLogo" class="brand-logo" src="assets/oj-ribbon-32.png" alt="" />
+    <span id="brandWord" class="brand-word">Opus Juris</span>
+    <button id="ojBalance" class="oj-balance" type="button" hidden data-tooltip="Your balance. Open your account"></button>
+    <span id="connDot" class="conn-dot" data-tooltip="Connecting"></span>
+  </header>
+  <div id="ojNotice" class="oj-notice" hidden></div>
+  <div id="status" class="status" hidden></div>
+  <main id="panel" class="panel" hidden></main>
+  <div id="ojWorking" class="oj-working" hidden></div>
+  <!-- The desktop app's own helper scripts (copied by the build), then what runs in the pane with no server,
+       the client, the adapter, the pane itself, and the standalone pane's own screens. -->
+  <script src="lib/cite-highlight.js"></script>
+  <script src="lib/citations.js"></script>
+  <script src="lib/editor-text.js"></script>
+  <script src="lib/statute-key.js"></script>
+  <script src="lib/cfr-key.js"></script>
+  <script src="lib/rules-key.js"></script>
+  <script src="lib/statutes.js"></script>
+  <script src="lib/bluebook.js"></script>
+  <script src="lib/authority-spans.js"></script>
+  <script src="lib/analysis-ask-ai.js"></script>
+  <script src="lib/redline.js"></script>
+  <script src="lib/analysis-edits.js"></script>
+  <script src="lib/analysis-panels.js"></script>
+  <script src="lib/authority-text.js"></script>
+  <script src="lib/citing.js"></script>
+  <script src="lib/oj-local.js"></script>
+  <script src="oj-client.js"></script>
+  <script src="oj-bridge.js"></script>
+  <script src="oj-shell.js"></script>
+  <script src="taskpane.js"></script>
+  <script src="oj-viewers.js"></script>
+  <script src="oj-tools.js"></script>
+</body>
+</html>

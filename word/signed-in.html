@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Opus Juris Word: signed in</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <style>
+    body { font-family: "Segoe UI", system-ui, sans-serif; margin: 3rem auto; max-width: 26rem; padding: 0 1.25rem; color: #1b2a41; }
+    h1 { font-size: 1.15rem; margin: 0 0 .75rem; }
+    p { font-size: .95rem; line-height: 1.5; color: #475569; }
+  </style>
+</head>
+<body>
+  <h1>Opus Juris Word</h1>
+  <p id="say">Finishing sign-in...</p>
+  <!-- The last page of the pane's sign-in window: the server sends the person
+       here with a one-time code, and this page hands it to the pane, which
+       trades it for its tokens. The code is of no use without what the pane
+       alone holds (PKCE), and is taken off the address at once. -->
+  <script>
+    (function () {
+      "use strict";
+      var given = {}, parts = String(location.search || "").replace(/^\?/, "").split("&");
+      for (var i = 0; i < parts.length; i++) {
+        var at = parts[i].indexOf("=");
+        if (at > 0) { try { given[decodeURIComponent(parts[i].slice(0, at))] = decodeURIComponent(parts[i].slice(at + 1).replace(/\+/g, " ")); } catch (_) {} }
+      }
+      try { history.replaceState(null, "", location.pathname); } catch (_) {}
+      var msg = given.error
+        ? { error: String(given.error), error_description: String(given.error_description || ""), state: String(given.state || "") }
+        : { code: String(given.code || ""), state: String(given.state || "") };
+      var say = document.getElementById("say");
+      function outside() { say.textContent = "This page opens from the Opus Juris pane in Word. You can close it."; }
+      if (!msg.error && !msg.code) { outside(); return; }
+      if (!(window.Office && typeof Office.onReady === "function")) { outside(); return; }
+      Office.onReady(function () {
+        try {
+          Office.context.ui.messageParent(JSON.stringify(msg));
+          say.textContent = msg.error ? "Sign-in did not finish. You can close this window." : "You are signed in. This window closes by itself.";
+        } catch (_) { outside(); }
+      });
+    })();
+  </script>
+</body>
+</html>
