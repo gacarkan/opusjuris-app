@@ -55,6 +55,10 @@
 .ojv-bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0 6px; background: var(--ojv-soft); }
 .ojv-bar:empty { display: none; }
 .ojv-back { gap: 3px; padding-left: 6px; }
+/* an open opinion: the search box and its filters fold away; the switch in its bar brings them back */
+.ojv-folded > .ojv-searchrow, .ojv-folded > .ojv-fbox { display: none; }
+.ojv-fold { gap: 4px; }
+.ojv-fold.on { border-color: #bfdbfe; background: #eff6ff; color: #1d4ed8; }
 .ojv-find { flex: 1 1 120px; min-width: 0; display: inline-flex; align-items: center; gap: 4px; }
 .ojv-findin { flex: 1 1 auto; min-width: 0; padding: 4px 8px; font-size: 12px; }
 .ojv-findn { flex: 0 0 auto; font-size: 11px; white-space: nowrap; }

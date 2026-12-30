@@ -38,7 +38,9 @@ test("Sign in on that screen goes through the dialog, registers the machine and 
   await h.until(() => p.$("thread"));
   assert.strictEqual(p.server.count("/machine/register"), 1);
   assert.strictEqual(p.$("ojBalance").hidden, false);
-  assert.strictEqual(p.$("ojBalance").textContent, "$312.40 (6.248 tokens)");
+  assert.strictEqual(p.$("ojBalance").textContent, "6.24");
+  // tokens alone beside the desktop app's coin; the dollars are in the hover text
+  assert.ok(p.$("ojBalance").querySelector("svg.oj-coin") && p.$("ojBalance").getAttribute("data-tooltip") === "Your balance: $312.40 (6.248 tokens). Open your account");
   assert.strictEqual(p.$("ojNotice").hidden, true);
   p.close();
 });
@@ -46,7 +48,7 @@ test("Sign in on that screen goes through the dialog, registers the machine and 
 test("the home screen has the tools of the product and nothing that is out of it", async () => {
   const p = await h.signedIn();
   const tiles = [...p.doc.querySelectorAll(".tool-tile-label")].map((x) => x.textContent);
-  assert.deepStrictEqual(tiles, ["Legal Analysis", "Citation Review", "Short form citation", "Table of Authorities", "Opinions", "Statutes and rules", "Quotation check", "Sharing & Privacy"]);
+  assert.deepStrictEqual(tiles, ["Analysis", "Citation", "Short Form", "Table of Authorities", "Opinions", "Statutes & Rules", "Quotation Check", "Sharing & Privacy"]);
   for (const id of ["snipInsQuery", "snipInsBtn", "selSaveSnip", "attachBtn", "fileInput", "attachRow", "openAppBtn", "finalizeBtn", "sendBackBtn"]) assert.strictEqual(p.$(id), null, id);
   assert.ok(p.$("chatInput") && p.$("spellBtn") && p.$("modeBtn"), "the assistant's box, Proofread and the edit mode are there");
   p.win.OJPane.showScreen("toa");
@@ -105,7 +107,7 @@ test("Validate: one charged call, the server's rows drawn as the pane's citation
   assert.match(p.$("citeResults").innerHTML, /Wrong case name: in the citation database this cite is Doe v\. Roe/);
   assert.doesNotMatch(p.$("citeResults").innerHTML, /Add the decision|uploaded/);
   assert.strictEqual(text(p.$("ojWorking")), "This cost $0.50 (0.01 tokens).");
-  assert.strictEqual(p.$("ojBalance").textContent, "$311.90 (6.238 tokens)");
+  assert.strictEqual(p.$("ojBalance").textContent, "6.23");   // cut off, not rounded: 6.238
   p.close();
 });
 
@@ -170,7 +172,7 @@ test("at zero balance: the charged tools stop with the server's message and Buy 
     quotations: [{ quotation: "a complaint must be plausible", citation: "556 U.S. 662", case_name: "Ashcroft v. Iqbal", result: "confirmed", cited_page: 678, page: 678, detail: "At page 678" }] });
   const p = await h.signedIn({ server, doc: { text: DOC } });
   // the bar and the notice say so, with Buy tokens
-  assert.strictEqual(p.$("ojBalance").textContent, "$0.00 (0 tokens)");
+  assert.strictEqual(p.$("ojBalance").textContent, "0.00");
   assert.strictEqual(p.$("ojNotice").hidden, false);
   assert.match(text(p.$("ojNotice")), /Your balance is used up\..*Buy tokens/);
   // a charged tool: refused, nothing sent
@@ -230,7 +232,7 @@ test("a third computer: the person's computers are shown with Remove, and removi
   await h.until(() => p.$("thread"));
   assert.strictEqual(server.lastTo("/machine/remove").body.remove, "first-computer-000000");
   assert.deepStrictEqual(server.machines.map((m) => m.machine), ["second-computer-00000", p.win.OJ.machineId()]);
-  assert.strictEqual(p.$("ojBalance").textContent, "$312.40 (6.248 tokens)");
+  assert.strictEqual(p.$("ojBalance").textContent, "6.24");
   p.close();
 });
 
@@ -385,7 +387,7 @@ test("Analyze: the AI contract's start and result, the review drawn, its cost sh
   assert.strictEqual(start.machine, "machine-of-this-test-0001");
   assert.strictEqual(p.server.lastTo("/ai/result").body.job, "job-9");
   assert.strictEqual(text(p.$("ojWorking")), "This cost $0.42 (0.0084 tokens).");
-  assert.strictEqual(p.$("ojBalance").textContent, "$311.98 (6.2396 tokens)");
+  assert.ok(p.$("ojBalance").textContent === "6.23" && p.$("ojBalance").getAttribute("data-tooltip").includes("$311.98 (6.2396 tokens)"));
   // kept for the file: the id is made now, and the analysis put under it
   await h.until(() => p.server.count("/analysis/put") === 1);
   const put = p.server.lastTo("/analysis/put").body;
@@ -424,7 +426,7 @@ test("Analyze, its answer lost on the way: asked for again, the review drawn, an
   assert.strictEqual(costs.length, 1, "one cost");
   assert.strictEqual(text(p.$("ojWorking")), "This cost $0.42 (0.0084 tokens).");
   assert.strictEqual(p.doc.querySelectorAll(".oj-cost").length, 1, "one cost line");
-  assert.strictEqual(p.$("ojBalance").textContent, "$311.98 (6.2396 tokens)");
+  assert.ok(p.$("ojBalance").textContent === "6.23" && p.$("ojBalance").getAttribute("data-tooltip").includes("$311.98 (6.2396 tokens)"));
   await h.until(() => p.server.count("/analysis/put") === 1);
   p.close();
 });
@@ -567,14 +569,14 @@ test("in the pane, an opinion search is charged, so it runs on Enter or Search a
   assert.strictEqual(p.server.count("/search-opinions"), 1);
   assert.strictEqual(p.server.lastTo("/search-opinions").body.query, "lepis");
   assert.strictEqual(text(p.$("ojWorking")), "This cost $0.125 (0.0025 tokens).");
-  assert.strictEqual(p.$("ojBalance").textContent, "$312.275 (6.2455 tokens)");
+  assert.ok(p.$("ojBalance").textContent === "6.24" && p.$("ojBalance").getAttribute("data-tooltip").includes("$312.275 (6.2455 tokens)"));
   p.doc.querySelector(".ojv-go").click();
   await h.until(() => p.server.count("/search-opinions") === 2);
-  const balance = p.$("ojBalance").textContent;
+  const balance = p.$("ojBalance").getAttribute("data-tooltip");   // the exact figure: the bar shows two decimals
   p.doc.querySelector(".ojv-row").click();
   await h.until(() => /changed circumstances/.test(text(p.$("screen"))));
   assert.strictEqual(p.server.lastTo("/read-opinion").body.id, "op1");
-  assert.strictEqual(p.$("ojBalance").textContent, balance, "reading costs nothing");
+  assert.strictEqual(p.$("ojBalance").getAttribute("data-tooltip"), balance, "reading costs nothing");
   p.close();
 });
 

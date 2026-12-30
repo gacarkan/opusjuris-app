@@ -82,6 +82,12 @@ const inside = [
     replace: "el(\"sfConvert\").addEventListener(\"click\", shortformDocument);\n    var ojFmt = el(\"ojFmtBtn\"); if (ojFmt) ojFmt.addEventListener(\"click\", ojFormatCheck);" },
   // a validation is charged: it runs when the person presses Validate, not when the screen opens
   { name: "citation wiring: no validation by itself", fn: "wireCitations", regex: /setCiteContent\(true\); \}\s*scanCitations\(\);/, replace: "setCiteContent(true); }" },
+  // the owner, 2026-12-30, trying the pane in Word: no Sort control over the list (it stays A to Z) and no note
+  // under the count; and the Citation format card stands above "Citations in this document"
+  { name: "citation list: no Sort control, no note", fn: "citeListHtml", find: "return citeSortToolbar() + '<div class=\"cite-summary\">' + summary + \"</div>\" + note +",
+    replace: "return '<div class=\"cite-summary\">' + summary + \"</div>\" +" },
+  { name: "citation screen: Citation format first", fn: "wireCitations", find: "var head = el(\"citeHead\");",
+    replace: "var ojFmtCard = el(\"styleSeg\") && el(\"styleSeg\").closest(\".card\"), ojCiteCard = el(\"citeCard\");\n    if (ojFmtCard && ojCiteCard && ojCiteCard.parentNode) ojCiteCard.parentNode.insertBefore(ojFmtCard, ojCiteCard);\n    var head = el(\"citeHead\");" },
 
   // the analysis is charged: it runs when the person presses Analyze, not when the screen opens
   { name: "analysis: no review by itself", fn: "wireAnalysis", regex: /anCheckChanged\(\); return; \}\s*runDocAnalysis\(\);/, replace: "anCheckChanged(); }" },

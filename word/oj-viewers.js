@@ -70,6 +70,7 @@
     up: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 15 12 9 18 15"/></svg>',
     down: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>',
     caret: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>',
+    search: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><line x1="16" y1="16" x2="21" y2="21"/></svg>',
     star: '<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="12 3 14.8 8.9 21 9.7 16.5 14.1 17.6 20.5 12 17.4 6.4 20.5 7.5 14.1 3 9.7 9.2 8.9"/></svg>',
   };
 
@@ -926,8 +927,33 @@
     drawMsg(root.querySelector(".ojv-msg"), op.msg);
     return true;
   }
+  // An opinion that is open has the room to itself: the search box and its filters fold away, and a switch
+  // in its bar brings them back (the owner, 2026-12-30). Each opinion opens folded; the results never are.
+  function opFold() {
+    var reading = op.view.v === "opinion" && !!op.docs[op.view.key];
+    if (!reading) { op.foldFor = ""; op.unfolded = false; }
+    else if (op.foldFor !== op.view.key) { op.foldFor = op.view.key; op.unfolded = false; }
+    op.root.classList.toggle("ojv-folded", reading && !op.unfolded);
+  }
+  function foldSwitch() {
+    var b = button("btn sm ojv-fold", "", function () {
+      op.unfolded = !op.unfolded;
+      if (op.root) op.root.classList.toggle("ojv-folded", !op.unfolded);
+      say();
+      if (op.unfolded && op.root) { var q = op.root.querySelector(".ojv-q"); if (q) { try { q.focus(); } catch (_) {} } }
+    });
+    function say() {
+      b.classList.toggle("on", !!op.unfolded);
+      b.title = op.unfolded ? "Hide the search box" : "Show the search box";
+      b.setAttribute("aria-label", b.title); b.setAttribute("aria-pressed", op.unfolded ? "true" : "false");
+    }
+    b.innerHTML = ICON.search + "<span>Search</span>";
+    say();
+    return b;
+  }
   function drawOp() {
     if (!drawOpTop()) return;
+    opFold();
     var box = op.root.querySelector(".ojv-view");
     if (op.io) { try { op.io.disconnect(); } catch (_) {} op.io = null; }
     dropMenus();
@@ -1016,6 +1042,7 @@
   function drawOpinion(box, d) {
     var bar = el("div", "ojv-bar");
     if (op.hist.length) bar.appendChild(backButton(op, opBack));
+    bar.appendChild(foldSwitch());
     box.appendChild(bar);
     d.bodyEl = null; d.moreEl = null; d.noteEl = null; d.finder = null;
     if (d.error) { var bad = el("div", "ojv-refused"); bad.innerHTML = refusal(d.error); box.appendChild(bad); return; }
@@ -1560,7 +1587,7 @@
     if (!P) return false;
     if (!P.screens) P.screens = {};
     P.screens[OP] = screen("Opinions", "ojv-opinions", wireOp, op, opBack);
-    P.screens[ST] = screen("Statutes and rules", "ojv-statutes", wireSt, st, stBack);
+    P.screens[ST] = screen("Statutes & Rules", "ojv-statutes", wireSt, st, stBack);
     return true;
   }
   if (!register()) doc.addEventListener("DOMContentLoaded", register);

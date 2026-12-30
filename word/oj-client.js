@@ -442,6 +442,17 @@
     return dollars(usd) + " (" + tokenWords(tok) + ")";
   }
   function balanceText() { return state.balance ? money(state.balance.usd, state.balance.tokens) : ""; }
+  // The balance as the bar shows it: tokens alone, the number only, beside the coin (the owner, 2026-12-30:
+  // "show tokens not dollar amount, use the same format as we use in the desktop app, we have a token icon").
+  // Two decimals, cut off and never rounded up or down (the owner, 2026-12-30: "show tokens to the 2 decimal
+  // units (do not round up or down)"): 7.9975 shows as 7.99. The hover text has the exact figure.
+  function tokenNumber(tok) {
+    var n = Number(tok) || 0, hundredths = Math.trunc(Math.round(n * 1e6) / 1e4);   // the rounding is only of float noise: 7.99 is 7.99
+    return (hundredths / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d)(?=\.))/g, ",");
+  }
+  function balanceTokens() { return state.balance ? tokenNumber(state.balance.tokens) : ""; }
+  // The desktop app's coin (lib/token-badge.js): a ring with a smaller ring inside.
+  var COIN = '<svg class="oj-coin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5"/></svg>';
 
   function buyUrl(e) { return (e && e.buyUrl) || CFG.site + "/member/"; }
   function openBrowser(url) {
@@ -463,7 +474,7 @@
     machineId: machineId, signedIn: signedIn, signIn: signIn, signOut: signOut, afterSignIn: afterSignIn,
     call: call, ai: ai, whoami: whoami, registerMachine: registerMachine, prefs: prefs,
     me: function () { return state.me; }, balance: function () { return state.balance; }, blocked: function () { return state.block; },
-    money: money, dollars: dollars, tokenWords: tokenWords, balanceText: balanceText,
+    money: money, dollars: dollars, tokenWords: tokenWords, balanceText: balanceText, balanceTokens: balanceTokens, tokenNumber: tokenNumber, coin: COIN,
     buyUrl: buyUrl, openBrowser: openBrowser
   };
 })();

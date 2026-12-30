@@ -50,7 +50,8 @@
     var bal = OJ().signedIn() ? OJ().balance() : null;
     b.hidden = !bal;
     if (!bal) { paintNotice(); return; }
-    b.textContent = OJ().balanceText();
+    b.innerHTML = OJ().coin + '<span class="oj-balance-n">' + esc(OJ().balanceTokens()) + "</span>";
+    b.setAttribute("data-tooltip", "Your balance: " + OJ().balanceText() + ". Open your account");
     b.className = "oj-balance" + (bal.out ? " out" : bal.low ? " low" : "");
     paintNotice();
   }

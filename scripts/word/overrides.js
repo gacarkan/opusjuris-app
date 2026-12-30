@@ -242,15 +242,15 @@ function toolTilesHtml() {
   };
   var scales = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 21h14"/><path d="M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg>';
   return '<div class="tool-tiles">' +
-    tile("analysis", "Legal Analysis") +
-    tile("citations", "Citation Review") +
+    tile("analysis", "Analysis") +
+    tile("citations", "Citation") +
     '<button class="tool-tile" type="button" data-action="shortform" data-tooltip="Short form repeat citations in the document">' +
       '<span class="tool-tile-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="13" y2="12"/><line x1="4" y1="17" x2="9" y2="17"/></svg></span>' +
-      '<span class="tool-tile-label">Short form citation</span></button>' +
+      '<span class="tool-tile-label">Short Form</span></button>' +
     tile("toa", "Table of Authorities") +
     tile("opinions", "Opinions", scales) +
-    tile("statutes", "Statutes and rules", menuIcon("statuteLibrary")) +
-    tile("quotes", "Quotation check", '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h4v4c0 2-1 4-4 5"/><path d="M14 7h4v4c0 2-1 4-4 5"/></svg>') +
+    tile("statutes", "Statutes & Rules", menuIcon("statuteLibrary")) +
+    tile("quotes", "Quotation Check", '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h4v4c0 2-1 4-4 5"/><path d="M14 7h4v4c0 2-1 4-4 5"/></svg>') +
     tile("privacy", "Sharing & Privacy") +
     "</div>";
 }

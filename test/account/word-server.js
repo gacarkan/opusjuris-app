@@ -10,7 +10,7 @@ const { mcpServer, overview, TERMS_VERSION } = require("./harness.js");
 const M1 = "machine-aaaaaaaaaaaaaaaa", M2 = "machine-bbbbbbbbbbbbbbbb";
 // word_call_prices, as wa.prices_shown() gives it: each kind in tokens and dollars
 const PRICES = { validate: { tokens: 0.01, usd: 0.5 }, search_opinions: { tokens: 0.0025, usd: 0.125 }, search_statutes: { tokens: 0.0025, usd: 0.125 },
-  read_opinion: { tokens: 0, usd: 0 }, read_section: { tokens: 0, usd: 0 }, citing: { tokens: 0, usd: 0 }, tree: { tokens: 0, usd: 0 }, quotations: { tokens: 0, usd: 0 },
+  read_opinion: { tokens: 0, usd: 0 }, read_section: { tokens: 0, usd: 0 }, citing: { tokens: 0, usd: 0 }, tree: { tokens: 0, usd: 0 }, quotations: { tokens: 0.01, usd: 0.5 },
   toa: { tokens: 0, usd: 0 }, shortform: { tokens: 0, usd: 0 }, format: { tokens: 0, usd: 0 } };
 // word_addin.py's numbers
 const TOKEN_USD = 50, FIRST_MIN_USD = 400, STEP_USD = 100, MAX_USD = 10000, MACHINES = 2, INVITE_DAYS = 14, LOW_USD = 25, CAP_USD = 200;

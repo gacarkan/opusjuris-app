@@ -249,7 +249,7 @@ test("a person with the MCP membership alone: their page as it is, and Add Opus 
   assert.strictEqual(h.$("word-amount"), null, "closed until asked for");
   h.click(act(h, "open")); await h.settle();
   assert.strictEqual(h.document.activeElement.id, "word-add-title");
-  assert.strictEqual(h.document.querySelectorAll("#word-add .prices tr").length, 9);
+  assert.strictEqual(h.document.querySelectorAll("#word-add .prices tr").length, 10);
   assert.strictEqual(h.text("word-amount"), "$400.00 (8 tokens)");
   assert.strictEqual(act(h, "less").disabled, true);
   h.click(act(h, "buy")); await h.settle();
@@ -496,9 +496,10 @@ test("the prices and the rules are read from one place: the server's numbers cha
     ["Monthly fee", "None"],
     ["AI tools in Word", "By use, at the Opus Juris desktop app's rates"],
     ["Citation validation", "0.02 token ($0.80) a call"],
+    ["Quotation check", "0.01 token ($0.40) a check"],
     ["Statute and rule search", "0.005 token ($0.20) a search"],
     ["Table of authorities", "0.5 token ($20.00) a call"],
-    ["Reading, the library tree, short form, quotation check, format check, opinion search", "Free"],
+    ["Reading, the library tree, short form, format check, opinion search", "Free"],
   ]);
   const rules = [...h.document.querySelectorAll("#word-add .includes li")].map((li) => h.text(li));
   assert.ok(rules.includes("Each person may spend up to $500 a day. To raise the limit, write to info@opusjuris.com.") && rules.includes("Three computers for each person."));

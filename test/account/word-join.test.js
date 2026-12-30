@@ -53,9 +53,10 @@ test("what Word costs is said in plain words, as a short table and the rules", a
     ["Monthly fee", "None"],
     ["AI tools in Word", "By use, at the Opus Juris desktop app's rates"],
     ["Citation validation", "0.01 token ($0.50) a call"],
+    ["Quotation check", "0.01 token ($0.50) a check"],
     ["Opinion search", "0.0025 token ($0.125) a search"],
     ["Statute and rule search", "0.0025 token ($0.125) a search"],
-    ["Reading, the library tree, short form, table of authorities, quotation check, format check", "Free"],
+    ["Reading, the library tree, short form, table of authorities, format check", "Free"],
   ]);
   assert.strictEqual(h.text(h.document.querySelector("#word-pitch .prices caption")), "What Opus Juris Word costs");
   const rules = [...h.document.querySelectorAll("#word-pitch .ticks li")].map((li) => h.text(li));

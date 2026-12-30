@@ -615,7 +615,7 @@
       return '<div class="cite-group"><div class="cite-group-title">' + esc(title) + " (" + arr.length + ")</div>" +
         view.map(function (o) { return citeRowHtml(o.c, o.idx); }).join("") + "</div>";
     }
-    return citeSortToolbar() + '<div class="cite-summary">' + summary + "</div>" + note +
+    return '<div class="cite-summary">' + summary + "</div>" +
       group("Cases", cases, 0) + group("Statutes", statutes, cases.length) + group("Court rules", rules, cases.length + statutes.length);
   }
   function citeSkeleton(out) {
@@ -2221,6 +2221,8 @@
     return out;
   }
 
+  var TOA_ENTRY_GAP_PT = 6;
+
   function toaGapLine(p, next) {
     try { p.style = "Table of Authorities"; } catch (_) {}
     try { var size = next && next.font && next.font.size; if (size > 4) p.font.size = size; } catch (_) {}
@@ -2312,6 +2314,7 @@
             if (toaLook.name) toaStyle.font.name = toaLook.name;
             if (toaLook.size) toaStyle.font.size = toaLook.size;
             try { toaStyle.paragraphFormat.lineSpacing = 12; } catch (_) {}
+            try { toaStyle.paragraphFormat.spaceAfter = TOA_ENTRY_GAP_PT; } catch (_) {}
             await context.sync();
           }
         } catch (_) { toaLook = toaLook || null; }
@@ -2447,7 +2450,8 @@
           try {
 
             if (n === "toa heading" || n === "table of authorities") {
-              st.paragraphFormat.spaceBefore = 0; st.paragraphFormat.spaceAfter = 0;
+
+              st.paragraphFormat.spaceBefore = 0; st.paragraphFormat.spaceAfter = TOA_ENTRY_GAP_PT;
 
               try { st.paragraphFormat.lineSpacing = 12; } catch (_) {}
             }
@@ -2937,15 +2941,15 @@
   };
   var scales = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 21h14"/><path d="M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg>';
   return '<div class="tool-tiles">' +
-    tile("analysis", "Legal Analysis") +
-    tile("citations", "Citation Review") +
+    tile("analysis", "Analysis") +
+    tile("citations", "Citation") +
     '<button class="tool-tile" type="button" data-action="shortform" data-tooltip="Short form repeat citations in the document">' +
       '<span class="tool-tile-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="13" y2="12"/><line x1="4" y1="17" x2="9" y2="17"/></svg></span>' +
-      '<span class="tool-tile-label">Short form citation</span></button>' +
+      '<span class="tool-tile-label">Short Form</span></button>' +
     tile("toa", "Table of Authorities") +
     tile("opinions", "Opinions", scales) +
-    tile("statutes", "Statutes and rules", menuIcon("statuteLibrary")) +
-    tile("quotes", "Quotation check", '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h4v4c0 2-1 4-4 5"/><path d="M14 7h4v4c0 2-1 4-4 5"/></svg>') +
+    tile("statutes", "Statutes & Rules", menuIcon("statuteLibrary")) +
+    tile("quotes", "Quotation Check", '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h4v4c0 2-1 4-4 5"/><path d="M14 7h4v4c0 2-1 4-4 5"/></svg>') +
     tile("privacy", "Sharing & Privacy") +
     "</div>";
 }
@@ -3114,6 +3118,8 @@
     el("sfConvert").addEventListener("click", shortformDocument);
     var ojFmt = el("ojFmtBtn"); if (ojFmt) ojFmt.addEventListener("click", ojFormatCheck);
 
+    var ojFmtCard = el("styleSeg") && el("styleSeg").closest(".card"), ojCiteCard = el("citeCard");
+    if (ojFmtCard && ojCiteCard && ojCiteCard.parentNode) ojCiteCard.parentNode.insertBefore(ojFmtCard, ojCiteCard);
     var head = el("citeHead");
     if (head) head.addEventListener("click", function () { setCiteOpen(el("citeCard") && !el("citeCard").classList.contains("open")); });
 

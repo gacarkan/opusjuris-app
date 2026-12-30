@@ -35,6 +35,7 @@
     ai: { label: "AI tools in Word", price: "By use, at the Opus Juris desktop app's rates" },
     priced: [                          // tokens for one call
       { kind: "validate", label: "Citation validation", tokens: 0.01, unit: "a call" },
+      { kind: "quotations", label: "Quotation check", tokens: 0.01, unit: "a check" },   // a lookup, not free (the owner, 2026-12-30)
       { kind: "search_opinions", label: "Opinion search", tokens: 0.0025, unit: "a search" },
       { kind: "search_statutes", label: "Statute and rule search", tokens: 0.0025, unit: "a search" },
     ],
@@ -43,7 +44,6 @@
       { kinds: ["tree"], label: "the library tree" },
       { kinds: ["shortform"], label: "short form" },
       { kinds: ["toa"], label: "table of authorities" },
-      { kinds: ["quotations"], label: "quotation check" },
       { kinds: ["format"], label: "format check" },
     ],
     // what a kind of call is called in the usage tables

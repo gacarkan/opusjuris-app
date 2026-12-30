@@ -77,7 +77,8 @@ test("the terms draft is one file, marked DRAFT, and says what the script's rule
   says("A citation validation call costs " + R.priced.find((p) => p.kind === "validate").tokens + " token");
   says("An opinion search costs " + R.priced.find((p) => p.kind === "search_opinions").tokens + " token");
   says("A statute and rule search costs " + R.priced.find((p) => p.kind === "search_statutes").tokens + " token");
-  says("the library tree, short form, the table of authorities, the quotation check and the format check are free");
+  says("A quotation check costs " + R.priced.find((p) => p.kind === "quotations").tokens + " token");
+  says("the library tree, short form, the table of authorities and the format check are free");
   says("AI tools in Word are charged by use, at the rates of the Opus Juris desktop application");
   says("AI output must be reviewed by the lawyer");
   says("Only the holder buys tokens");

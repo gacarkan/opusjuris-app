@@ -149,7 +149,7 @@ test("the file is plain: no dash characters, no request wording, and it names bo
   assert.ok(!/Rewrite the|You are|memorandum voice/i.test(src), "request wording for a model is in the file");
   const t = mount();
   assert.equal(t.pane.screens.opinions.title, "Opinions");
-  assert.equal(t.pane.screens.statutes.title, "Statutes and rules");
+  assert.equal(t.pane.screens.statutes.title, "Statutes & Rules");
   for (const k of ["openOpinion", "openSection", "showOpinions", "showStatutes"]) assert.equal(typeof t.w.OJViewers[k], "function");
   assert.equal(t.pane.screens.opinions.back, undefined, "nothing to go back to yet: the header's Back goes home");
 });
@@ -279,6 +279,14 @@ test("openOpinion opens at the star page, and Back returns to the calling screen
   assert.ok(t.scrolled.includes(at), "the page's mark was not scrolled to");
   assert.equal(t.$$(".ojv-optext .pg").length, 2);
   assert.equal(t.of("search-opinions").length, 0, "opening is not a search");
+  // an open opinion has the room: the search box and its filters fold away, and the Search switch in its bar
+  // brings them back and puts them away again (the owner, 2026-12-30); nothing is asked of the server for it
+  const panel = t.$("#ojv-opinions"), sw = t.$(".ojv-bar .ojv-fold");
+  assert.ok(panel.classList.contains("ojv-folded") && sw && sw.getAttribute("aria-pressed") === "false" && sw.title === "Show the search box");
+  sw.click();
+  assert.ok(!panel.classList.contains("ojv-folded") && sw.getAttribute("aria-pressed") === "true" && sw.title === "Hide the search box");
+  sw.click();
+  assert.ok(panel.classList.contains("ojv-folded") && t.of("search-opinions").length === 0);
   // the header's Back and the panel's own arrow are the same way back
   assert.equal(typeof t.pane.screens.opinions.back, "function");
   assert.ok(t.$(".ojv-bar .ojv-back"));

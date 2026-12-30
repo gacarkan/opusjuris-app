@@ -1,6 +1,7 @@
 /* Opus Juris Word: the quotation check (a screen of its own; the desktop
  * add-in has none). Each quotation in the document is looked up in the
- * decision cited after it, by the server's library (free). A row goes to the
+ * decision cited after it, by the server's library (a lookup, at the server's price: the owner, 2026-12-30,
+ * one hundredth of a token a check). A row goes to the
  * quotation in the document, and opens the decision at the page in the
  * Opinions panel.
  */
@@ -15,10 +16,16 @@
   var MARK = { confirmed: ["ok", "Confirmed"], pincite: ["warn", "Found at another page"], corrected: ["warn", "Worded differently"],
                not_found: ["bad", "Not found in the decision"], not_in_library: ["unk", "Decision not found"], unchecked: ["unk", "Not checked"] };
 
+  // What a check costs is the server's to say (its price list comes with the sign-in).
+  function priceWords() {
+    var me = OJ() && OJ().me && OJ().me(), p = me && me.prices && me.prices.quotations;
+    if (!p) return "";
+    return Number(p.tokens) > 0 ? "Each check costs " + OJ().money(p.usd, p.tokens) + "." : "This check is free.";
+  }
   function html() {
     return '<div class="card">' +
         '<div class="card-title-row"><span class="card-title">Quotations in this document</span></div>' +
-        '<p class="muted oj-q-intro">Each quotation is looked up in the decision cited after it. This check is free.</p>' +
+        '<p class="muted oj-q-intro">Each quotation is looked up in the decision cited after it. ' + esc(priceWords()) + "</p>" +
         '<div class="priv-actions"><button id="ojQuotesRun" class="btn sm primary" type="button">Check quotations</button></div>' +
         '<div id="ojQuotesFlash" class="flash"></div>' +
       "</div>" +
@@ -86,7 +93,7 @@
     if (last) draw(last);
   }
 
-  if (window.OJPane && window.OJPane.screens) window.OJPane.screens.quotes = { title: "Quotation check", render: html, wire: wire };
+  if (window.OJPane && window.OJPane.screens) window.OJPane.screens.quotes = { title: "Quotation Check", render: html, wire: wire };
   if (window.OJ && window.OJ.on) window.OJ.on("signout", function () { last = null; });
   window.OJTools = { runQuotes: run };
 })();

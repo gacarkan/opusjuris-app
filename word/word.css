@@ -1,10 +1,14 @@
 /* Opus Juris Word: what the standalone pane adds to the desktop add-in's look
    (taskpane.css, copied by the build). Every selector starts .oj- . */
 
-/* the bar: the balance, in dollars and tokens together */
+/* the bar: the balance in tokens, the desktop app's gray coin and the number; dollars are in its hover text */
 .oj-balance { margin-left: auto; margin-right: 8px; border: 1px solid #e2e8f0; background: #fff; color: #1e293b; border-radius: 999px;
   padding: 3px 10px; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; max-width: 62%; overflow: hidden; text-overflow: ellipsis; }
 .oj-balance:hover { background: #f8fafc; }
+.oj-balance { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.oj-balance[hidden] { display: none; }
+.oj-balance .oj-coin { flex: 0 0 auto; color: #94a3b8; }
+.oj-balance.low .oj-coin, .oj-balance.out .oj-coin { color: currentColor; }
 .oj-balance:not([hidden]) + .conn-dot { margin-left: 0; }
 .oj-balance.low { border-color: #f59e0b; color: #92400e; background: #fffbeb; }
 .oj-balance.out { border-color: #ef4444; color: #991b1b; background: #fef2f2; }
@@ -80,3 +84,6 @@
 .oj-fmt { margin-top: 10px; }
 .oj-fmt-row { margin-top: 8px; }
 .oj-fmt-row.done { opacity: .55; }
+
+/* the eight tools in two rows of four (the owner, 2026-12-30): the desktop add-in's five sit in one row */
+.tool-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
