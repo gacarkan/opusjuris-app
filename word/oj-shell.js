@@ -45,7 +45,8 @@
 
   // ── the bar: the balance, the notice under it ─────────────────────────────
   function paintBalance() {
-    var b = $("ojBalance");
+    var b = $("ojBalance"), mk = $("ojMarks");
+    if (mk) mk.hidden = !OJ().signedIn();
     if (!b) return;
     var bal = OJ().signedIn() ? OJ().balance() : null;
     b.hidden = !bal;
@@ -385,6 +386,8 @@
       OJ().on("signin", function (w) { if (w && w.elsewhere) open(); });
       var bal = $("ojBalance");
       if (bal) bal.addEventListener("click", function () { if (OJ().signedIn() && $("screen")) pane().showScreen("account"); });
+      var mk = $("ojMarks");
+      if (mk) mk.addEventListener("click", function () { if (OJ().signedIn() && $("screen")) pane().showScreen("bookmarks"); });
     }
     return open();
   }

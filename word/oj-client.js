@@ -116,7 +116,7 @@
   }
 
   // ── tokens ────────────────────────────────────────────────────────────────
-  var state = { me: null, balance: null, block: null, prefs: null, blockCheckedAt: 0 };
+  var state = { me: null, balance: null, block: null, prefs: null, marks: null, blockCheckedAt: 0 };
   function tokens() { var t = readJson(KEY_TOKENS); return (t && t.access && t.refresh) ? t : null; }
   function saveTokens(answer) {
     var t = { access: String(answer.access_token || ""), refresh: String(answer.refresh_token || ""),
@@ -125,7 +125,7 @@
     return t;
   }
   function signedIn() { return !!tokens(); }
-  function forget() { store.del(KEY_TOKENS); state.me = null; state.balance = null; state.block = null; state.prefs = null; }
+  function forget() { store.del(KEY_TOKENS); state.me = null; state.balance = null; state.block = null; state.prefs = null; state.marks = null; }
 
   async function formPost(path, fields) {
     var body = Object.keys(fields).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(fields[k]); }).join("&");
@@ -414,6 +414,7 @@
       if (state.prefs) return state.prefs;
       var r = await call("preferences/get", {});
       state.prefs = r.favorites || { opinion_jurisdictions: [], statute_jurisdictions: [] };
+      if (Array.isArray(r.bookmarks)) state.marks = r.bookmarks;
       return state.prefs;
     },
     put: async function (lists) {
@@ -421,6 +422,26 @@
       state.prefs = r.favorites || state.prefs;
       emit("prefs", state.prefs);
       return state.prefs;
+    }
+  };
+  // ── bookmarks (kept with the account, beside the favorites) ───────────────
+  // One names an authority and how to open it again: { kind: "case" | "statute" | "rule", title, citation, ref }.
+  var marks = {
+    key: function (b) { return b ? String(b.kind || "") + "|" + String(b.ref || b.citation || "").toLowerCase() : ""; },
+    get: async function () {
+      if (state.marks) return state.marks;
+      var r = await call("preferences/get", {});
+      state.prefs = r.favorites || state.prefs;
+      state.marks = Array.isArray(r.bookmarks) ? r.bookmarks : [];
+      return state.marks;
+    },
+    known: function () { return state.marks || []; },
+    has: function (b) { var k = marks.key(b); return (state.marks || []).some(function (m) { return marks.key(m) === k; }); },
+    set: async function (b, on) {
+      var r = await call("preferences/put", { bookmark: b, on: !!on });
+      state.marks = Array.isArray(r.bookmarks) ? r.bookmarks : (state.marks || []);
+      emit("marks", state.marks);
+      return state.marks;
     }
   };
 
@@ -472,7 +493,7 @@
   window.OJ = {
     config: CFG, on: on, Refusal: Refusal, WORDS: WORDS,
     machineId: machineId, signedIn: signedIn, signIn: signIn, signOut: signOut, afterSignIn: afterSignIn,
-    call: call, ai: ai, whoami: whoami, registerMachine: registerMachine, prefs: prefs,
+    call: call, ai: ai, whoami: whoami, registerMachine: registerMachine, prefs: prefs, marks: marks,
     me: function () { return state.me; }, balance: function () { return state.balance; }, blocked: function () { return state.block; },
     money: money, dollars: dollars, tokenWords: tokenWords, balanceText: balanceText, balanceTokens: balanceTokens, tokenNumber: tokenNumber, coin: COIN,
     buyUrl: buyUrl, openBrowser: openBrowser

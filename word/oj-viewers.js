@@ -71,6 +71,9 @@
     down: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>',
     caret: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>',
     search: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><line x1="16" y1="16" x2="21" y2="21"/></svg>',
+    mark: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z"/></svg>',
+    markOn: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z"/></svg>',
+    x: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>',
     // the library tree at the left of the Statute viewer: a pane with its side column, and an arrow that folds it away or brings it out
     railIn: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/><polyline points="16 9 13 12 16 15"/></svg>',
     railOut: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/><polyline points="13 9 16 12 13 15"/></svg>',
@@ -1065,6 +1068,8 @@
     var ttl = el("div", "ojv-ttl");
     ttl.appendChild(el("span", "ojv-tn", name));
     if (cite && cite !== name) ttl.appendChild(el("span", "ojv-tc", ", " + cite + (year ? " (" + year + ")" : "")));
+    // first in the title, so it floats at its top right corner whatever the length of the name
+    if (cite || trim(sc.id)) ttl.insertBefore(markButton({ kind: "case", title: name, citation: cite ? cite + (year ? " (" + year + ")" : "") : "", ref: trim(sc.id) }), ttl.firstChild);
     box.appendChild(ttl);
     var links = el("div", "ojv-links"), det = el("div", "ojv-det");
     det.hidden = !d.detOpen;
@@ -1528,6 +1533,8 @@
     ttl.appendChild(el("span", "ojv-tn", trim(sc.short_citation) || trim(sc.citation)));
     if (trim(sc.heading)) ttl.appendChild(el("span", "ojv-tc", "  " + trim(sc.heading)));
     if (sc.in_force === false) ttl.appendChild(el("span", "ojv-nf", "Not in force"));
+    if (trim(sc.citation) || trim(sc.key)) ttl.insertBefore(markButton({ kind: sc.type === "court_rule" ? "rule" : "statute",
+      title: [trim(sc.short_citation) || trim(sc.citation), trim(sc.heading)].filter(Boolean).join(" "), citation: trim(sc.citation), ref: trim(sc.key) }), ttl.firstChild);
     box.appendChild(ttl);
     var links = el("div", "ojv-links");
     var kind = [LAW_KIND[sc.type] || "", trim(sc.edition)].filter(Boolean).join("  \u2022  ");
@@ -1600,6 +1607,81 @@
 
   // The screens. back is there only while there is somewhere to go back to, so the header's Back goes home otherwise;
   // called with nowhere to go it answers false and does nothing.
+  // ══ bookmarks ════════════════════════════════════════════════════════════
+  // A bookmark button at the right of an opinion's or a section's title, and a list of them reached from the
+  // bar, set out as a table of authorities is: cases, statutes, rules, each in alphabetical order (the owner,
+  // 2026-12-30). Kept with the account (OJ.marks); a bookmark names the authority, it holds none of its text.
+  var MK = "bookmarks";
+  var MARK_GROUPS = [["case", "Cases"], ["statute", "Statutes"], ["rule", "Rules"]];
+  function markSay(b, on) {
+    b.innerHTML = on ? ICON.markOn : ICON.mark;
+    b.classList.toggle("on", !!on);
+    b.title = on ? "Remove the bookmark" : "Bookmark this";
+    b.setAttribute("aria-label", b.title); b.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  function markButton(mark) {
+    var M = win.OJ && win.OJ.marks;
+    var b = button("ojv-mark", "", function () {
+      if (!M || b.disabled) return;
+      var on = !M.has(mark);
+      b.disabled = true; markSay(b, on);
+      M.set(mark, on).then(function () { markSay(b, M.has(mark)); }, function (e) { markSay(b, M.has(mark)); toast((e && e.message) || "The bookmark could not be kept.", true); })
+        .then(function () { b.disabled = false; });
+    });
+    markSay(b, !!(M && M.has(mark)));
+    // the list is asked for once; a button drawn before it came is put right when it does
+    if (M && !M.known().length) M.get().then(function () { if (alive(b)) markSay(b, M.has(mark)); }, function () {});
+    return b;
+  }
+  function markSorted(list, kind) {
+    return list.filter(function (m) { return m.kind === kind; }).sort(function (a, b) {
+      return String(a.title || a.citation).localeCompare(String(b.title || b.citation), undefined, { sensitivity: "base", numeric: true });
+    });
+  }
+  function markOpen(m) {
+    if (m.kind === "case") api.openOpinion({ id: m.ref, citation: m.citation, case_name: m.title });
+    else api.openSection({ key: m.ref, citation: m.citation, label: m.title });
+  }
+  function drawMarks(root, list) {
+    root.textContent = "";
+    if (!list.length) {
+      root.appendChild(el("div", "muted ojv-hint", "No bookmarks yet. Open an opinion, a statute or a rule and press the bookmark at the right of its title."));
+      return;
+    }
+    MARK_GROUPS.forEach(function (g) {
+      var rows = markSorted(list, g[0]);
+      if (!rows.length) return;
+      var sec = el("div", "ojv-mkgroup");
+      sec.appendChild(el("div", "ojv-mkhd", g[1] + " (" + rows.length + ")"));
+      rows.forEach(function (m) {
+        var row = el("div", "ojv-mkrow"), open = button("ojv-mkopen", "", function () { markOpen(m); });
+        open.appendChild(el("span", "ojv-mkt", m.title || m.citation));
+        if (m.kind === "case" && m.citation && m.citation !== m.title) open.appendChild(el("span", "ojv-mkc", ", " + m.citation));
+        open.title = "Open";
+        var rm = button("ojv-mkrm", "", function () {
+          rm.disabled = true;
+          win.OJ.marks.set(m, false).then(function (now) { if (alive(root)) drawMarks(root, now); }, function (e) { rm.disabled = false; toast((e && e.message) || "The bookmark could not be removed.", true); });
+        });
+        rm.innerHTML = ICON.x; rm.title = "Remove the bookmark"; rm.setAttribute("aria-label", rm.title);
+        row.appendChild(open); row.appendChild(rm);
+        sec.appendChild(row);
+      });
+      root.appendChild(sec);
+    });
+  }
+  function wireMarks() {
+    var root = doc.getElementById("ojv-marks");
+    if (!root) return;
+    // coming back from an authority opened here, the viewers' own way back no longer points at this screen
+    op.hist = op.hist.filter(function (h) { return !(h.v === "screen" && h.name === MK); });
+    st.hist = st.hist.filter(function (h) { return !(h.v === "screen" && h.name === MK); });
+    var M = win.OJ && win.OJ.marks;
+    if (!M) { root.textContent = "Bookmarks could not start."; return; }
+    root.appendChild(el("div", "muted ojv-wait", "Opening your bookmarks..."));
+    M.get().then(function (list) { if (alive(root)) drawMarks(root, list); },
+      function (e) { if (alive(root)) { root.textContent = ""; var bad = el("div", "ojv-refused"); bad.innerHTML = refusal(e); root.appendChild(bad); } });
+  }
+
   function screen(title, id, wire, S, back) {
     var s = { title: title, render: function () { return '<div class="ojv" id="' + id + '"></div>'; }, wire: wire };
     Object.defineProperty(s, "back", { enumerable: true, configurable: true, get: function () { return S.hist.length ? back : undefined; } });
@@ -1611,6 +1693,7 @@
     if (!P.screens) P.screens = {};
     P.screens[OP] = screen("Opinions", "ojv-opinions", wireOp, op, opBack);
     P.screens[ST] = screen("Statutes & Rules", "ojv-statutes", wireSt, st, stBack);
+    P.screens[MK] = { title: "Bookmarks", render: function () { return '<div class="ojv" id="ojv-marks"></div>'; }, wire: wireMarks };
     return true;
   }
   if (!register()) doc.addEventListener("DOMContentLoaded", register);

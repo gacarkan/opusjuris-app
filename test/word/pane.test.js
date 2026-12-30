@@ -658,6 +658,48 @@ test("in the pane, a favorite jurisdiction is saved with the account", async () 
   p.close();
 });
 
+test("bookmarks: the button beside a title, kept with the account, and the list set out as a table of authorities", async () => {
+  const p = await h.signedIn({ doc: { text: DOC } });
+  library(p);
+  // the bar has the bookmarks icon, left of the tokens
+  const icon = p.$("ojMarks");
+  assert.ok(icon && !icon.hidden && icon.nextElementSibling === p.$("ojBalance") && icon.getAttribute("aria-label") === "Bookmarks");
+  p.server.bookmarks = [
+    { kind: "rule", title: "R. 4:46-2 Motion and proceedings thereon", citation: "R. 4:46-2", ref: "nj:r:4:46-2" },
+    { kind: "case", title: "Crews v. Crews", citation: "164 N.J. 11 (2000)", ref: "op9" },
+    { kind: "statute", title: "N.J.S.A. 2A:15-5.2", citation: "N.J.S.A. 2A:15-5.2", ref: "" },
+    { kind: "case", title: "Ashcroft v. Iqbal", citation: "556 U.S. 662 (2009)", ref: "" }];
+  // an opinion is opened: the button at the right of its title, not yet on; pressing it keeps the bookmark
+  p.win.OJViewers.openOpinion({ citation: "83 N.J. 139" });
+  const mk = await h.until(() => p.doc.querySelector("#ojv-opinions .ojv-ttl .ojv-mark"));
+  await h.until(() => p.server.count("/preferences/get") >= 1);
+  assert.strictEqual(mk.getAttribute("aria-pressed"), "false");
+  mk.click();
+  await h.until(() => p.server.count("/preferences/put") === 1 && mk.getAttribute("aria-pressed") === "true" && !mk.disabled);
+  assert.deepStrictEqual(p.server.lastTo("/preferences/put").body, { bookmark: { kind: "case", title: "Lepis v. Lepis", citation: "83 N.J. 139 (1980)", ref: "op1" }, on: true });
+  assert.strictEqual(p.server.spent, undefined, "nothing is charged for a bookmark");
+  // the list: cases, statutes, rules, each in alphabetical order
+  icon.click();
+  await h.until(() => p.win.OJPane.current() === "bookmarks" && p.doc.querySelector(".ojv-mkrow"));
+  assert.strictEqual(text(p.$("screenHead").querySelector(".screen-title")), "Bookmarks");
+  assert.deepStrictEqual([...p.doc.querySelectorAll(".ojv-mkhd")].map(text), ["Cases (3)", "Statutes (1)", "Rules (1)"]);
+  assert.deepStrictEqual([...p.doc.querySelectorAll(".ojv-mkt")].map(text), ["Ashcroft v. Iqbal", "Crews v. Crews", "Lepis v. Lepis", "N.J.S.A. 2A:15-5.2", "R. 4:46-2 Motion and proceedings thereon"]);
+  // a row opens the authority (free), and Back returns to the list
+  const reads = p.server.count("/read-section");
+  p.doc.querySelectorAll(".ojv-mkopen")[3].click();
+  await h.until(() => p.win.OJPane.current() === "statutes" && p.server.count("/read-section") === reads + 1);
+  assert.strictEqual(p.server.lastTo("/read-section").body.citation, "N.J.S.A. 2A:15-5.2");
+  p.$("backBtn").click();
+  await h.until(() => p.win.OJPane.current() === "bookmarks" && p.doc.querySelector(".ojv-mkrow"));
+  // removing one from the list
+  p.doc.querySelectorAll(".ojv-mkrm")[0].click();
+  await h.until(() => p.doc.querySelectorAll(".ojv-mkrow").length === 4);
+  assert.deepStrictEqual(p.server.lastTo("/preferences/put").body.on, false);
+  assert.deepStrictEqual([...p.doc.querySelectorAll(".ojv-mkhd")].map(text), ["Cases (2)", "Statutes (1)", "Rules (1)"]);
+  assert.strictEqual(p.server.count("/search-opinions") + p.server.count("/search-statutes"), 0, "nothing here is a search");
+  p.close();
+});
+
 test("applying a suggested authority asks the AI contract for the changes and hands them to the analysis", async () => {
   const p = await h.signedIn({ doc: { text: DOC } });
   p.server.routes["/api/addin/ai/start"] = () => ({ status: 200, json: { ok: true, job: "j-case" } });

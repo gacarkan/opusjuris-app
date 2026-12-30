@@ -194,3 +194,19 @@
 .ojv-citing .pill.good { color: #15803d; border-color: #c9e9d5; background: #f5fbf7; }
 .ojv-citing .pill.bad { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
 .ojv-citing .pill.warn { color: #b45309; border-color: #f3e0bd; background: #fffbf3; }
+
+/* bookmarks: the button at the right of a title, and the list */
+.ojv-ttl { position: relative; }
+.ojv-mark { float: right; margin: -1px 0 2px 8px; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0;
+  border: 1px solid var(--ojv-line); background: #fff; color: var(--ojv-mute); border-radius: 8px; cursor: pointer; }
+.ojv-mark:hover { color: var(--ojv-link); border-color: #bfdbfe; }
+.ojv-mark.on { color: var(--ojv-link); border-color: #bfdbfe; background: var(--ojv-sel); }
+.ojv-mkgroup { margin: 0 0 14px; }
+.ojv-mkhd { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ojv-mute); margin: 2px 0 6px; }
+.ojv-mkrow { display: flex; align-items: flex-start; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--ojv-line); }
+.ojv-mkopen { flex: 1 1 auto; min-width: 0; text-align: left; border: 0; background: none; padding: 0; font: inherit; font-size: 13px; line-height: 1.4; color: var(--ojv-ink); cursor: pointer; overflow-wrap: anywhere; }
+.ojv-mkopen:hover .ojv-mkt { color: var(--ojv-link); text-decoration: underline; }
+.ojv-mkt { font-weight: 600; }
+.ojv-mkc { color: var(--ojv-ink2); }
+.ojv-mkrm { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ojv-mute); cursor: pointer; }
+.ojv-mkrm:hover { background: #fee2e2; color: #b91c1c; }

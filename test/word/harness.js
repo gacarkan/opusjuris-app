@@ -33,7 +33,7 @@ function fakeServer(over) {
     access: "oj_mcpu_a1", refresh: "oj_mcpr_r1", minted: 1,
     machines: [],                    // { machine, name, platform }
     wallet: { balance_tokens: 6.248, balance_usd: 312.4, low: false, out: false, role: "holder" },
-    favorites: { opinion_jurisdictions: [], statute_jurisdictions: [] },
+    favorites: { opinion_jurisdictions: [], statute_jurisdictions: [] }, bookmarks: [],
     analyses: {},
     routes: {},                      // path -> (body, call) => { status, json }
     expireAccess: false,             // the next call with the current access token answers 401
@@ -80,8 +80,16 @@ function fakeServer(over) {
       low_under_usd: 25, prices: { validate: { tokens: 0.01, usd: 0.5 }, search_opinions: { tokens: 0.0025, usd: 0.125 }, search_statutes: { tokens: 0.0025, usd: 0.125 }, read_opinion: { tokens: 0, usd: 0 }, citing: { tokens: 0, usd: 0 } },
       spending: { limit_usd: 200, limit_tokens: 4, spent_usd: 1.5, spent_tokens: 0.03, period: "day" }, favorites: s.favorites, buying_open: true, token_usd: 50,
       first_purchase_usd: 400, purchase_step_usd: 100, mcp_signed_up: false, first_purchase: false, terms_version: "", terms_accepted: true });
-    if (route === "preferences/get") return json(200, { ok: true, favorites: s.favorites });
-    if (route === "preferences/put") { Object.assign(s.favorites, body.favorites || {}); return json(200, { ok: true, favorites: s.favorites }); }
+    if (route === "preferences/get") return json(200, { ok: true, favorites: s.favorites, bookmarks: s.bookmarks });
+    if (route === "preferences/put") {
+      // as the server does it: one bookmark added or taken away by what it names; else the favorite lists
+      if (body.bookmark) {
+        const key = (b) => b.kind + "|" + String(b.ref || b.citation || "").toLowerCase();
+        s.bookmarks = s.bookmarks.filter((b) => key(b) !== key(body.bookmark));
+        if (body.on !== false) s.bookmarks.push({ kind: body.bookmark.kind, title: body.bookmark.title || "", citation: body.bookmark.citation || "", ref: body.bookmark.ref || "" });
+      } else Object.assign(s.favorites, body.favorites || {});
+      return json(200, { ok: true, favorites: s.favorites, bookmarks: s.bookmarks });
+    }
     if (route === "analysis/get") { const a = s.analyses[body.file]; return json(200, a ? { ok: true, found: true, analysis: a, saved: "2026-12-29T10:00:00" } : { ok: true, found: false }); }
     if (route === "analysis/put") { s.analyses[body.file] = body.analysis; return json(200, { ok: true }); }
     if (!s.machines.some((m) => m.machine === body.machine)) return json(409, { ok: false, error: "This computer is not registered yet. Sign in again from the add-in." });

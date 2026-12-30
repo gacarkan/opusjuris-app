@@ -91,3 +91,10 @@
 /* a screen's note at the right of its header: the document changed since the check */
 .oj-headnote { margin-left: auto; font-size: 11px; font-weight: 600; color: #b45309; text-align: right; line-height: 1.25; }
 .oj-headnote[hidden] { display: none; }
+
+/* the bar: the bookmarks, left of the tokens */
+.oj-marks { margin-left: auto; margin-right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0;
+  border: 1px solid #e2e8f0; background: #fff; color: #475569; border-radius: 999px; cursor: pointer; }
+.oj-marks[hidden] { display: none; }
+.oj-marks:hover { background: #f8fafc; color: #1d4ed8; }
+.oj-marks:not([hidden]) + .oj-balance { margin-left: 0; }
