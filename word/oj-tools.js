@@ -13,6 +13,30 @@
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   var last = null;   // the last answer, shown again when the screen is opened again
+  var lastText = null;   // the document as it was checked, to say when it has changed since
+  var staleTimer = null, watching = false;
+
+  // "Document changed since this check", at the right of the screen's header, as the analysis and the citation
+  // review say it (the owner, 2026-12-30). Looked for when the screen opens and a moment after the cursor moves.
+  async function checkStale() {
+    if (!last || lastText == null || !pane().headNote || !$("ojQuotesRun")) return;
+    try {
+      var now = String(await pane().docText() || "").trim();
+      pane().headNote("quotes", now !== lastText, "Document changed since this check", "Press Check quotations again to check the current text");
+    } catch (_) {}
+  }
+  function scheduleStale() {
+    if (!last || lastText == null) return;
+    clearTimeout(staleTimer);
+    staleTimer = setTimeout(checkStale, 1000);
+  }
+  function watch() {
+    if (watching) return;
+    try {
+      window.Office.context.document.addHandlerAsync(window.Office.EventType.DocumentSelectionChanged, scheduleStale);
+      watching = true;
+    } catch (_) {}
+  }
   var MARK = { confirmed: ["ok", "Confirmed"], pincite: ["warn", "Found at another page"], corrected: ["warn", "Worded differently"],
                not_found: ["bad", "Not found in the decision"], not_in_library: ["unk", "Decision not found"], unchecked: ["unk", "Not checked"] };
 
@@ -79,6 +103,8 @@
       if (!text.trim()) { if (out) out.innerHTML = '<div class="card"><div class="muted">The document is empty.</div></div>'; return; }
       var r = await OJ().call("quotations", { text: text });
       last = r.result || {};
+      lastText = text.trim();
+      if (pane().headNote) pane().headNote("quotes", false);
       draw(last);
     } catch (e) {
       if ($("ojQuotesOut")) $("ojQuotesOut").innerHTML = pane().refusalHtml(e);
@@ -91,9 +117,11 @@
     var btn = $("ojQuotesRun");
     if (btn) btn.addEventListener("click", run);
     if (last) draw(last);
+    watch();
+    checkStale();
   }
 
   if (window.OJPane && window.OJPane.screens) window.OJPane.screens.quotes = { title: "Quotation Check", render: html, wire: wire };
-  if (window.OJ && window.OJ.on) window.OJ.on("signout", function () { last = null; });
+  if (window.OJ && window.OJ.on) window.OJ.on("signout", function () { last = null; lastText = null; });
   window.OJTools = { runQuotes: run };
 })();

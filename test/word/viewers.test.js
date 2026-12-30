@@ -587,8 +587,20 @@ test("openSection opens the tree down to the section, with its breadcrumbs, note
   t.w.OJViewers.openSection({ key: "us/28/1332" });
   await settle();
   assert.match(t.$(".ojv-notes").textContent, /See also Bell Atlantic/);
+  // an open section has the room, as an open opinion does: the search box, its controls and the results fold away
+  // behind the Search switch in the section's bar (the owner, 2026-12-30)
+  const law = t.$("#ojv-statutes"), lawSw = t.$(".ojv-sec .ojv-bar .ojv-fold");
+  assert.ok(law.classList.contains("ojv-folded") && law.classList.contains("ojv-reading") && lawSw && lawSw.title === "Show the search box");
+  lawSw.click();
+  assert.ok(!law.classList.contains("ojv-folded") && lawSw.getAttribute("aria-pressed") === "true");
+  lawSw.click();
+  assert.ok(law.classList.contains("ojv-folded"));
+  // the library switch is an icon with its words in the hover text, and stands in the section's bar too
+  const libs = t.$$(".ojv-libtog");
+  assert.ok(libs.length === 2 && t.$(".ojv-sec .ojv-bar .ojv-libtog") && libs.every((b) => b.textContent === "" && b.querySelector("svg") && b.title === "Hide the library tree"));
   assert.equal(t.$(".ojv-lawgrid").classList.contains("ojv-libopen"), true);
   t.$(".ojv-libtog").click();
+  assert.ok(t.$$(".ojv-libtog").every((b) => b.title === "Show the library tree" && b.getAttribute("aria-pressed") === "false"));
   assert.equal(t.$(".ojv-lawgrid").classList.contains("ojv-libopen"), false);
   assert.equal(t.w.localStorage.getItem("ojv.lib"), "0");
 });

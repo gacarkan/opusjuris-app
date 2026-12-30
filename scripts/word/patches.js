@@ -86,6 +86,21 @@ const inside = [
   // under the count; and the Citation format card stands above "Citations in this document"
   { name: "citation list: no Sort control, no note", fn: "citeListHtml", find: "return citeSortToolbar() + '<div class=\"cite-summary\">' + summary + \"</div>\" + note +",
     replace: "return '<div class=\"cite-summary\">' + summary + \"</div>\" +" },
+  // "the document changed" is said at the right of the screen's header (the owner, 2026-12-30), for the
+  // citation review and the quotation check alike (overrides.js ojHeadNote)
+  { name: "header: room for a screen's note", fn: "showScreen", find: "'<span class=\"screen-title\">' + esc(def.title) + \"</span>\";",
+    replace: "'<span class=\"screen-title\">' + esc(def.title) + \"</span>\" + '<span id=\"ojHeadNote\" class=\"oj-headnote\" hidden></span>';" },
+  { name: "citations: the changed warning in the header", fn: "setCiteStale", find: "if (s) s.hidden = !stale;",
+    replace: "if (s) s.hidden = true; ojHeadNote(\"citations\", stale, \"Document changed since last validation\", \"Press Validate again to check the current text\");" },
+  { name: "citations: the warning is looked for when the screen opens", fn: "wireCitations", find: "var ctc = el(\"ctConvert\");",
+    replace: "checkCiteStale();\n    var ctc = el(\"ctConvert\");" },
+  // the same for the table of authorities: the document as it stood when the table was made or refreshed
+  { name: "table of authorities: made", fn: "generateNativeTOA", find: "msg += res.refreshed ? \".\" : \". Refresh page numbers to fill in the pages.\";\n      setToaStatus(msg);",
+    replace: "msg += res.refreshed ? \".\" : \". Refresh page numbers to fill in the pages.\";\n      setToaStatus(msg);\n      await ojToaMade();" },
+  { name: "table of authorities: refreshed", fn: "refreshNativeTOA", find: "setToaStatus(res.refreshed ? \"Page numbers refreshed.\" : \"Table rebuilt. Refresh again if the pages look off.\", !res.refreshed);",
+    replace: "setToaStatus(res.refreshed ? \"Page numbers refreshed.\" : \"Table rebuilt. Refresh again if the pages look off.\", !res.refreshed);\n      await ojToaMade();" },
+  { name: "table of authorities: the warning is looked for when the screen opens", fn: "wireToa", find: "previewToaAuthorities();", replace: "previewToaAuthorities();\n    ojToaCheck();" },
+  { name: "the cursor moved: the table's warning too", fn: "onSelectionChanged", find: "scheduleCiteStaleCheck();", replace: "scheduleCiteStaleCheck(); ojToaSchedule();" },
   { name: "citation screen: Citation format first", fn: "wireCitations", find: "var head = el(\"citeHead\");",
     replace: "var ojFmtCard = el(\"styleSeg\") && el(\"styleSeg\").closest(\".card\"), ojCiteCard = el(\"citeCard\");\n    if (ojFmtCard && ojCiteCard && ojCiteCard.parentNode) ojCiteCard.parentNode.insertBefore(ojFmtCard, ojCiteCard);\n    var head = el(\"citeHead\");" },
 

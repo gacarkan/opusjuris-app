@@ -87,3 +87,7 @@
 
 /* the eight tools in two rows of four (the owner, 2026-12-30): the desktop add-in's five sit in one row */
 .tool-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+
+/* a screen's note at the right of its header: the document changed since the check */
+.oj-headnote { margin-left: auto; font-size: 11px; font-weight: 600; color: #b45309; text-align: right; line-height: 1.25; }
+.oj-headnote[hidden] { display: none; }

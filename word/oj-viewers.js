@@ -71,6 +71,9 @@
     down: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>',
     caret: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>',
     search: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><line x1="16" y1="16" x2="21" y2="21"/></svg>',
+    // the library tree at the left of the Statute viewer: a pane with its side column, and an arrow that folds it away or brings it out
+    railIn: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/><polyline points="16 9 13 12 16 15"/></svg>',
+    railOut: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/><polyline points="13 9 16 12 13 15"/></svg>',
     star: '<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="12 3 14.8 8.9 21 9.7 16.5 14.1 17.6 20.5 12 17.4 6.4 20.5 7.5 14.1 3 9.7 9.2 8.9"/></svg>',
   };
 
@@ -929,23 +932,26 @@
   }
   // An opinion that is open has the room to itself: the search box and its filters fold away, and a switch
   // in its bar brings them back (the owner, 2026-12-30). Each opinion opens folded; the results never are.
-  function opFold() {
-    var reading = op.view.v === "opinion" && !!op.docs[op.view.key];
-    if (!reading) { op.foldFor = ""; op.unfolded = false; }
-    else if (op.foldFor !== op.view.key) { op.foldFor = op.view.key; op.unfolded = false; }
-    op.root.classList.toggle("ojv-folded", reading && !op.unfolded);
+  // The same in both viewers (S: op or st). reading: something is open to read; key: what.
+  function foldOf(S, reading, key) {
+    if (!reading) { S.foldFor = ""; S.unfolded = false; }
+    else if (S.foldFor !== key) { S.foldFor = key; S.unfolded = false; }
+    S.root.classList.toggle("ojv-reading", !!reading);
+    S.root.classList.toggle("ojv-folded", !!reading && !S.unfolded);
   }
-  function foldSwitch() {
+  function opFold() { foldOf(op, op.view.v === "opinion" && !!op.docs[op.view.key], op.view.key); }
+  function foldSwitch(S) {
+    S = S || op;
     var b = button("btn sm ojv-fold", "", function () {
-      op.unfolded = !op.unfolded;
-      if (op.root) op.root.classList.toggle("ojv-folded", !op.unfolded);
+      S.unfolded = !S.unfolded;
+      if (S.root) S.root.classList.toggle("ojv-folded", !S.unfolded);
       say();
-      if (op.unfolded && op.root) { var q = op.root.querySelector(".ojv-q"); if (q) { try { q.focus(); } catch (_) {} } }
+      if (S.unfolded && S.root) { var q = S.root.querySelector(".ojv-q"); if (q) { try { q.focus(); } catch (_) {} } }
     });
     function say() {
-      b.classList.toggle("on", !!op.unfolded);
-      b.title = op.unfolded ? "Hide the search box" : "Show the search box";
-      b.setAttribute("aria-label", b.title); b.setAttribute("aria-pressed", op.unfolded ? "true" : "false");
+      b.classList.toggle("on", !!S.unfolded);
+      b.title = S.unfolded ? "Hide the search box" : "Show the search box";
+      b.setAttribute("aria-label", b.title); b.setAttribute("aria-pressed", S.unfolded ? "true" : "false");
     }
     b.innerHTML = ICON.search + "<span>Search</span>";
     say();
@@ -1409,6 +1415,24 @@
       buildTree();
     });
   }
+  // An icon, not the word Library: it folds the library tree away and brings it out (the owner, 2026-12-30).
+  // It stands with the search controls, and in an open section's bar while those are folded away.
+  function libSay(lib) {
+    lib.innerHTML = st.libOpen ? ICON.railIn : ICON.railOut;
+    lib.setAttribute("aria-pressed", String(st.libOpen));
+    lib.title = st.libOpen ? "Hide the library tree" : "Show the library tree";
+    lib.setAttribute("aria-label", lib.title);
+  }
+  function libToggle() {
+    var lib = button("btn sm ojv-libtog", "", function () {
+      st.libOpen = !st.libOpen; lsSet("ojv.lib", st.libOpen ? "1" : "0");
+      drawStTop(); buildTree();
+      var all = st.root ? st.root.querySelectorAll(".ojv-libtog") : [];
+      for (var i = 0; i < all.length; i++) libSay(all[i]);
+    });
+    libSay(lib);
+    return lib;
+  }
   function drawStTop() {
     var root = st.root;
     if (!root || !alive(root)) return;
@@ -1423,12 +1447,7 @@
       b.setAttribute("data-v", t[0]); b.setAttribute("aria-pressed", String(st.type === t[0]));
       seg.appendChild(b);
     });
-    var lib = button("btn sm ojv-libtog", "Library", function () {
-      st.libOpen = !st.libOpen; lsSet("ojv.lib", st.libOpen ? "1" : "0");
-      drawStTop(); buildTree();
-    });
-    lib.setAttribute("aria-pressed", String(st.libOpen));
-    lib.title = st.libOpen ? "Hide the library tree" : "Show the library tree";
+    var lib = libToggle();
     ctl.appendChild(pick); ctl.appendChild(seg); ctl.appendChild(lib);
     // a favorite starred or dropped puts the tree in its new order
     drawPicker(pick, "statute", st, function (starred) { if (starred) buildTree(); });
@@ -1470,8 +1489,12 @@
     var box = root.querySelector(".ojv-sec"), d = st.view.v === "section" ? st.docs[st.view.key] : null;
     dropMenus();
     box.textContent = "";
+    // an open section has the room, as an open opinion does: the search box, its controls and the results fold
+    // away, and the Search switch in the section's bar brings them back (the owner, 2026-12-30)
+    foldOf(st, !!d, d ? d.key : "");
     var bar = el("div", "ojv-bar");
     if (st.hist.length) bar.appendChild(backButton(st, stBack));
+    if (d) { bar.appendChild(foldSwitch(st)); bar.appendChild(libToggle()); }
     box.appendChild(bar);
     if (!d) {
       st.view = { v: "none" };

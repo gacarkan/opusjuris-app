@@ -987,7 +987,7 @@
   }
   async function jumpToCitation(cite) { return selectCitationOccurrence(cite, 0, false); }
 
-  function setCiteStale(stale) { var s = el("citeStale"); if (s) s.hidden = !stale; }
+  function setCiteStale(stale) { var s = el("citeStale"); if (s) s.hidden = true; ojHeadNote("citations", stale, "Document changed since last validation", "Press Validate again to check the current text"); }
   async function checkCiteStale() {
     if (!lastCiteResult || lastCiteValidatedText == null) return;
     try {
@@ -2551,6 +2551,7 @@
       if (res.marked < total) msg += ", " + (total - res.marked) + " not matched";
       msg += res.refreshed ? "." : ". Refresh page numbers to fill in the pages.";
       setToaStatus(msg);
+      await ojToaMade();
     } catch (e) {
       var detail = (e && e.message) ? e.message : String(e);
       if (e && e.debugInfo) { detail += " [" + (e.debugInfo.errorLocation || e.debugInfo.code || "") + "]"; }
@@ -2572,6 +2573,7 @@
       var res = await rebuildNativeTOA(entries);
       renderToaPreview(groups);
       setToaStatus(res.refreshed ? "Page numbers refreshed." : "Table rebuilt. Refresh again if the pages look off.", !res.refreshed);
+      await ojToaMade();
     } catch (e) {
       setToaStatus("Couldn't refresh: " + (e && e.message ? e.message : e), true);
     } finally {
@@ -2619,7 +2621,7 @@
       }).then(done).catch(function () { selBusy = false; });
     }
   }
-  function onSelectionChanged() { refreshSelection(); scheduleCiteStaleCheck(); }
+  function onSelectionChanged() { refreshSelection(); scheduleCiteStaleCheck(); ojToaSchedule(); }
 
   function addBubble(role, html) {
     var thread = el("thread");
@@ -2914,7 +2916,7 @@
         ? '<span class="home-eyebrow">Assistant</span>' +
           ""
         : '<button id="backBtn" class="back-btn" type="button">' + ICON_BACK + " Back</button>" +
-          '<span class="screen-title">' + esc(def.title) + "</span>";
+          '<span class="screen-title">' + esc(def.title) + "</span>" + '<span id="ojHeadNote" class="oj-headnote" hidden></span>';
     }
     var c = el("screen");
     if (c) { c.className = "screen screen-" + s; c.innerHTML = def.render(); }
@@ -3123,6 +3125,7 @@
     var head = el("citeHead");
     if (head) head.addEventListener("click", function () { setCiteOpen(el("citeCard") && !el("citeCard").classList.contains("open")); });
 
+    checkCiteStale();
     var ctc = el("ctConvert"); if (ctc) ctc.addEventListener("click", convertSelectionShort);
 
     var seg = el("styleSeg");
@@ -3166,6 +3169,7 @@
     var rf = el("toaRefreshBtn"); if (rf) rf.addEventListener("click", refreshNativeTOA);
 
     previewToaAuthorities();
+    ojToaCheck();
   }
 
   async function previewToaAuthorities() {
@@ -3624,11 +3628,41 @@
 
   function ojLeave() {
   convo = []; _chatAnchorSel = null;
-  lastCiteResult = null; lastCiteValidatedText = null; citeItems = []; citeFixes = {}; lastRedactItems = null;
+  lastCiteResult = null; lastCiteValidatedText = null; citeItems = []; citeFixes = {}; lastRedactItems = null; ojToaText = null;
   _an.seq++;
   _an.acc = ""; _an.scope = null; _an.note = ""; _an.running = false; _an.done = false; _an.failed = ""; _an.sig = ""; _an.at = 0; _an.by = ""; _an.changed = false; _an.top = 0;
   docState = { loaded: false, state: {}, by: "", at: "", me: "" };
   setConn("connecting", "Signed out");
+}
+
+  function ojHeadNote(screen, on, words, tip) {
+  if (curScreen !== screen) return;
+  var n = el("ojHeadNote");
+  if (!n) return;
+  n.textContent = on ? String(words || "") : "";
+  if (tip) n.title = tip; else n.removeAttribute("title");
+  n.hidden = !on;
+}
+
+  var ojToaText = null, ojToaTimer = null;
+
+  async function ojToaMade() {
+  try { ojToaText = String(await analysisDocText() || "").trim(); } catch (_) { ojToaText = null; }
+  ojHeadNote("toa", false);
+}
+
+  async function ojToaCheck() {
+  if (ojToaText == null || curScreen !== "toa") return;
+  try {
+    var now = String(await analysisDocText() || "").trim();
+    ojHeadNote("toa", now !== ojToaText, "Document changed since the table was made", "Press Regenerate, or Refresh page numbers");
+  } catch (_) {}
+}
+
+  function ojToaSchedule() {
+  if (ojToaText == null || curScreen !== "toa") return;
+  clearTimeout(ojToaTimer);
+  ojToaTimer = setTimeout(ojToaCheck, 1000);
 }
 
   window.OJPane = {
@@ -3636,7 +3670,7 @@
   screens: SCREENS, showScreen: showScreen, current: function () { return curScreen; },
   copy: copyToClipboard, citeMode: function () { return activeCiteMode(); },
   refusalHtml: function (e) { return window.OJShell.refusalHtml(e); },
-  docText: analysisDocText, context: captureContext, applyEdit: anApplyEdit,
+  docText: analysisDocText, context: captureContext, applyEdit: anApplyEdit, headNote: ojHeadNote,
   goTo: function (text) { return jumpToCitation(text); },
   openCitation: openCitationExternal,
 

@@ -56,7 +56,9 @@
 .ojv-bar:empty { display: none; }
 .ojv-back { gap: 3px; padding-left: 6px; }
 /* an open opinion: the search box and its filters fold away; the switch in its bar brings them back */
-.ojv-folded > .ojv-searchrow, .ojv-folded > .ojv-fbox { display: none; }
+.ojv-folded > .ojv-searchrow, .ojv-folded > .ojv-fbox, .ojv-folded > .ojv-ctl, .ojv-folded > .ojv-results { display: none; }
+/* while a section is open the library switch is in its bar: the copy among the search controls steps back */
+.ojv-reading > .ojv-ctl .ojv-libtog { display: none; }
 .ojv-fold { gap: 4px; }
 .ojv-fold.on { border-color: #bfdbfe; background: #eff6ff; color: #1d4ed8; }
 .ojv-find { flex: 1 1 120px; min-width: 0; display: inline-flex; align-items: center; gap: 4px; }
@@ -69,6 +71,7 @@
 .ojv-seg button:first-child { border-left: 0; }
 .ojv-seg button:hover:not([aria-pressed=true]) { background: var(--ojv-hover); }
 .ojv-seg button[aria-pressed=true] { background: var(--ojv-sel); color: var(--ojv-link); font-weight: 600; }
+.ojv-libtog { display: inline-flex; align-items: center; justify-content: center; padding: 4px 7px; }
 .ojv-libtog[aria-pressed=true] { background: var(--ojv-sel); color: var(--ojv-link); border-color: #bfdbfe; }
 .ojv-hit { background: #fef08a; color: inherit; border-radius: 2px; }
 .ojv-hit.ojv-cur { background: #fb923c; }

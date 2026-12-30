@@ -108,6 +108,49 @@ test("Validate: one charged call, the server's rows drawn as the pane's citation
   assert.doesNotMatch(p.$("citeResults").innerHTML, /Add the decision|uploaded/);
   assert.strictEqual(text(p.$("ojWorking")), "This cost $0.50 (0.01 tokens).");
   assert.strictEqual(p.$("ojBalance").textContent, "6.23");   // cut off, not rounded: 6.238
+  // the owner, 2026-12-30: Citation format stands first, the list has no Sort control and no note under the count
+  const cards = [...p.doc.querySelectorAll("#screen > .card")];
+  assert.ok(cards[0].querySelector("#styleSeg") && cards[1].id === "citeCard");
+  assert.ok(!p.doc.querySelector(".cite-sort") && !p.doc.querySelector(".cite-note") && !/Checked against the library/.test(text(p.$("screen"))));
+  // the document edited since the validation: said at the right of the header when the screen is next opened
+  assert.strictEqual(p.$("ojHeadNote").hidden, true);
+  p.word.text = DOC + " One more sentence.";
+  p.win.OJPane.showScreen("citations");
+  await h.until(() => !p.$("ojHeadNote").hidden);
+  assert.strictEqual(text(p.$("ojHeadNote")), "Document changed since last validation");
+  assert.strictEqual(p.$("citeStale").hidden, true, "said once, in the header");
+  p.close();
+});
+
+test("the quotation check: one charged call, its rows, its price said, and the header says when the document has changed since", async () => {
+  const p = await h.signedIn({ doc: { text: DOC } });
+  p.server.routes["/api/addin/quotations"] = () => p.server.library({ summary: { quotations: 1, confirmed: 1 }, uncited: 0, note: "Each quotation was looked up.",
+    quotations: [{ quotation: "a complaint must be plausible", citation: "556 U.S. 662", case_name: "Ashcroft v. Iqbal", result: "confirmed", cited_page: 678, page: 678, detail: "At page 678" }] }, 0.01);
+  p.win.OJPane.showScreen("quotes");
+  assert.strictEqual(text(p.$("screenHead").querySelector(".screen-title")), "Quotation Check");
+  p.$("ojQuotesRun").click();
+  await h.until(() => p.doc.querySelector(".oj-q"));
+  assert.match(text(p.doc.querySelector(".oj-q")), /Confirmed.*a complaint must be plausible.*Cited to Ashcroft v\. Iqbal, 556 U\.S\. 662 at 678/);
+  assert.strictEqual(p.server.lastTo("/quotations").body.text, DOC);
+  assert.strictEqual(p.server.count("/quotations"), 1);
+  assert.strictEqual(p.$("ojHeadNote").hidden, true);
+  // the same document: nothing is said when the screen is opened again
+  p.win.OJPane.showScreen("quotes");
+  await h.until(() => p.doc.querySelector(".oj-q"));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.strictEqual(p.$("ojHeadNote").hidden, true);
+  // the document edited since: said at the right of the header, and gone after the next check
+  p.word.text = DOC + " One more sentence.";
+  p.win.OJPane.showScreen("quotes");
+  await h.until(() => !p.$("ojHeadNote").hidden);
+  assert.strictEqual(text(p.$("ojHeadNote")), "Document changed since this check");
+  p.$("ojQuotesRun").click();
+  await h.until(() => p.server.count("/quotations") === 2 && p.$("ojHeadNote").hidden);
+  // another screen's header is not written on
+  p.word.text = DOC + " And another.";
+  p.win.OJPane.showScreen("toa");
+  await new Promise((r) => setTimeout(r, 30));
+  assert.strictEqual(p.$("ojHeadNote").hidden, true);
   p.close();
 });
 
@@ -183,12 +226,12 @@ test("at zero balance: the charged tools stop with the server's message and Buy 
   // Buy tokens opens the member page in the browser
   p.$("ojNotice").querySelector(".oj-buy").click();
   assert.deepStrictEqual(p.office.opened, ["https://app.opusjuris.com/member/"]);
-  // free: the quotation check (the server), short form, the format check and the table's entries (the pane)
+  // the quotation check is a charged lookup (the owner, 2026-12-30): refused the same way, nothing sent
   p.win.OJPane.showScreen("quotes");
   p.$("ojQuotesRun").click();
-  await h.until(() => p.doc.querySelector(".oj-q"));
-  assert.match(text(p.doc.querySelector(".oj-q")), /Confirmed.*a complaint must be plausible.*Cited to Ashcroft v\. Iqbal, 556 U\.S\. 662 at 678/);
-  assert.strictEqual(server.lastTo("/quotations").body.text, DOC);
+  await h.until(() => /balance is used up/.test(text(p.$("ojQuotesOut"))));
+  assert.strictEqual(server.count("/quotations"), 0);
+  // free: short form, the format check and the table's entries (the pane)
   const sf = await p.win.OJBridge.api("/api/shortform", { body: JSON.stringify({ text: DOC }) });
   assert.ok(sf.ok && sf.count >= 1);
   p.win.OJPane.showScreen("toa");

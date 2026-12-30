@@ -267,8 +267,10 @@ test("at zero the charged calls stop with the server's message, and the free one
   await assert.rejects(OJ.call("search-statutes", { query: "x" }), (e) => e.code === "balance" && /balance is used up/.test(e.message));
   assert.strictEqual(p.server.count("/search-statutes"), 0);
   assert.strictEqual(p.server.count("/validate"), sent);
+  // the quotation check is a charged lookup (the owner, 2026-12-30): held back like the others
+  await assert.rejects(OJ.call("quotations", { text: "x" }), (e) => e.code === "balance");
+  assert.strictEqual(p.server.count("/quotations"), 0);
   // free calls are not held back
-  assert.strictEqual((await OJ.call("quotations", { text: "x" })).ok, true);
   assert.strictEqual((await OJ.call("read-opinion", { citation: "1 U.S. 1" })).result.text, "The text.");
   // tokens bought: the charged calls are open again
   p.server.wallet = { balance_tokens: 8, balance_usd: 400, low: false, out: false, role: "holder" };

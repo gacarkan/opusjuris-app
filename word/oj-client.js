@@ -31,7 +31,7 @@
 
   var KEY_TOKENS = "ojw.tokens", KEY_CLIENT = "ojw.client", KEY_MACHINE = "ojw.machine";
   // What each kind of call costs is the server's to say; these are only the calls that can be refused for money.
-  var CHARGED = { "validate": 1, "search-opinions": 1, "search-statutes": 1, "ai/start": 1 };
+  var CHARGED = { "validate": 1, "quotations": 1, "search-opinions": 1, "search-statutes": 1, "ai/start": 1 };
   // Calls the server takes without checking the machine.
   var NO_MACHINE = /^(whoami|machines?$|machine\/|preferences\/|share\/|usage|buy|download|join)/;
 
