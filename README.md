@@ -28,6 +28,15 @@ The Sign in link on www.opusjuris.com points here.
 - `agreement/word-terms.html`: the Opus Juris Word Terms (a DRAFT until the
   owner approves the text). Its `oj-terms-version` must be exactly the back
   end's `WORD_ADDIN_TERMS`, or the pages do not offer Word.
+- `installer/`: the Windows installer of Opus Juris Word, for one Windows user
+  and without administrator rights. `node installer/build.js` writes
+  `installer/dist/OpusJurisWord-Setup-<version>.exe` (not committed) from
+  `word/manifest.xml` as it is then, so it is built again when the manifest
+  changes; `--sign` signs it and its uninstaller with the desktop app's signing
+  hook. It needs the makensis that electron-builder keeps on the computer. What
+  an install does is at the top of `installer/opus-juris-word.nsi`; tests:
+  `node --test "test/installer/*.test.js"` (a real install by a test build, in a
+  folder and a registry key of the test's own).
 - `test/account/`: tests of `/join/` and `/member/` in jsdom, the back end
   stubbed: `node --test "test/account/*.test.js"` (jsdom is read from
   `C:\dev\agnus-dei\node_modules`). `baseline/` holds the pages as they were
