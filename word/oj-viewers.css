@@ -16,7 +16,6 @@
 .ojv-jbtn { max-width: 100%; overflow: hidden; }
 .ojv-jbtn .ojv-jlab { color: var(--ojv-mute); font-weight: 500; }
 .ojv-jbtn .ojv-jval { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ojv-jnote { flex: 1 0 100%; order: 8; font-size: 11.5px; }
 .ojv-jlist { flex: 1 0 100%; order: 9; border: 1px solid var(--ojv-ctl); border-radius: 8px; background: var(--ojv-card); padding: 6px; box-shadow: 0 8px 24px rgba(15, 23, 42, .12); }
 .ojv-jopts { max-height: 240px; overflow: auto; margin-top: 6px; }
 .ojv-jopt { display: flex; align-items: center; gap: 2px; border-radius: 6px; }
@@ -40,6 +39,7 @@
 .ojv-hint { margin-top: 10px; line-height: 1.5; }
 .ojv-count { margin-top: 10px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ojv-mute); }
 .ojv-where { margin-top: 2px; }
+.ojv-jsaid { font-size: 11.5px; }
 .ojv-view { margin-top: 2px; }
 
 /* the rows of a search */

@@ -7,9 +7,14 @@
 // POST /api/addin/about, open to anyone. No answer, an error, or anything but { ok: true, on: true } leaves both
 // pages exactly as they were: no element is added, no text is changed.
 //
-// The back end's side is /api/addin/... (word_addin_routes.py): join, whoami, usage, buy, buy/done, download,
+// The back end's side is /api/addin/... (word_addin_routes.py): about, join, whoami, usage, buy, buy/done, download,
 // machine/remove, share/invite | remove | accept. They take this site's own session (the emailed code). Card
 // numbers are typed on the payment processor's page, never here: this page only goes to the address the server gives.
+//
+// What the server says is what the page goes by: whoami's mcp_signed_up (did this person sign up for the MCP
+// membership), first_purchase (is their next purchase a first one), terms_version and terms_accepted (the Word
+// terms as now shown, and whether they accepted them); and a purchase or an invitation refused with terms_needed
+// brings up the terms to accept, then goes again with the acceptance.
 (function () {
   "use strict";
 
@@ -23,7 +28,7 @@
     firstUsd: 400,                     // the first purchase, at least
     stepUsd: 100,                      // every purchase is a whole number of these
     maxUsd: 10000,                     // one purchase, at most
-    dayLimitUsd: 200,                  // what one person may spend in a day
+    dayLimitUsd: 200,                  // what one person may spend in a day (null: the server names no daily limit)
     lowUsd: 25,                        // under this the page says the balance is low
     machines: 2,                       // computers for each person
     inviteDays: 14,                    // how long an invitation's link works
@@ -44,14 +49,17 @@
     // what a kind of call is called in the usage tables
     kinds: {
       validate: "Citation validation", search_opinions: "Opinion search", search_statutes: "Statute and rule search",
-      read_opinion: "Reading an opinion", read_section: "Reading a statute or rule", tree: "Library tree", shortform: "Short form",
+      read_opinion: "Reading an opinion", read_section: "Reading a statute or rule", citing: "Citing decisions", tree: "Library tree", shortform: "Short form",
       toa: "Table of authorities", quotations: "Quotation check", format: "Format check",
       analyze: "AI analysis", "memo-analyze": "AI analysis of a memo", "apply-case": "AI: applying a case", "ai-revise": "AI revision",
       "brief-ready": "AI: brief ready", ask: "AI question", "edit-chat": "AI editing", proofread: "AI proofreading", "detect-redactions": "AI: finding what to redact",
     },
+    // The three steps, in the installer's own words for where the button is (its last page says: "Open Word, then
+    // click Draft on the Home tab (group Opus Juris) and sign in."). {file} is the file the download gives.
+    installer: "OpusJurisWord-Setup",  // the download is this, its version and .exe: OpusJurisWord-Setup-<version>.exe
     install: [
-      "Close Word, then run the installer you downloaded.",
-      "Open Word and click Opus Juris on the ribbon.",
+      "Close Word, then run the installer you downloaded ({file}).",
+      "Open Word, then click Draft on the Home tab, in the group Opus Juris.",
       "Sign in with your email address.",
     ],
     terms: { page: "../agreement/word-terms.html", name: "Opus Juris Word Terms" },
@@ -105,20 +113,29 @@
     return [
       "Tokens do not expire.",
       "Unused tokens are refunded when you ask by email at " + R.mail + ".",
-      "Each person may spend up to " + whole(R.dayLimitUsd) + " a day. To raise the limit, write to " + R.mail + ".",
+      R.dayLimitUsd ? "Each person may spend up to " + whole(R.dayLimitUsd) + " a day. To raise the limit, write to " + R.mail + "." : "",
       count(R.machines) + " computers for each person.",
       "You may share your tokens: each person you add signs in with their own account.",
       "Windows desktop Word only, for now.",
       "The MCP membership does not cover use in Word.",
-    ];
+    ].filter(Boolean);
   }
-  const refundLine = () => "Tokens do not expire. For a refund of unused tokens, or to raise your daily limit of " + whole(R.dayLimitUsd) +
+  // limit: the person's own daily limit, when they have one
+  const refundLine = (limit) => "Tokens do not expire. For a refund of unused tokens" + (limit ? ", or to raise your daily limit of " + whole(limit) : "") +
     ', write to <a href="mailto:' + esc(R.mail) + '">' + esc(R.mail) + "</a>.";
+  // The installer's steps; the first names the file the download gives (the server's address ends in it).
+  function installSteps(url) {
+    const last = (/^https:\/\/[^?#]*\/([^\/?#]+)(?:[?#]|$)/.exec(String(url || "")) || [])[1] || "";
+    const named = new RegExp("^" + R.installer + "[A-Za-z0-9._-]*\\.exe$").test(last) ? last : "";
+    return R.install.map((s) => s.replace("{file}", named || "its name starts with " + R.installer));
+  }
   // The server's own numbers, when it gives them.
   function learn(j) {
     const take = (to, v) => { if (Number.isFinite(Number(v)) && Number(v) > 0) R[to] = Number(v); };
     take("tokenUsd", j.token_usd); take("firstUsd", j.first_purchase_usd); take("stepUsd", j.purchase_step_usd); take("maxUsd", j.max_purchase_usd);
-    take("machines", j.machine_limit); take("inviteDays", j.invite_days); take("dayLimitUsd", j.daily_limit_usd); take("lowUsd", j.low_under_usd);
+    take("machines", j.machine_limit); take("inviteDays", j.invite_days); take("lowUsd", j.low_under_usd);
+    // the daily limit: a number, or null when the server has none (the limit is off, or is not counted by the day)
+    if ("daily_limit_usd" in j) R.dayLimitUsd = Number.isFinite(Number(j.daily_limit_usd)) && Number(j.daily_limit_usd) > 0 ? Number(j.daily_limit_usd) : null;
     const prices = j.prices && typeof j.prices === "object" ? j.prices : null;
     if (!prices) return;
     const of = (kind) => (prices[kind] && Number.isFinite(Number(prices[kind].tokens)) ? Number(prices[kind].tokens) : null);
@@ -135,6 +152,7 @@
   const FAILED = "Something went wrong. Please try again.";
   const NOT_NOW = R.name + " is not available right now. Try again later.";
   const UNREAD = R.name + " could not be read just now. Try again in a moment.";
+  const TERMS_WAIT = "Buying tokens is closed until the " + R.terms.name + " are published here.";
   const NOT_OPEN = "Sign-up for " + R.name + " is not open yet.";
   const PAY_CLOSED = "Buying tokens is not open yet.";
   const AGREE = "Read and accept the " + R.terms.name + " to continue.";
@@ -145,7 +163,7 @@
     const API = String(ctx.api || "").replace(/\/+$/, "");
     const $ = (id) => document.getElementById(id);
     const state = { on: false, terms: "", join: false, buying: false, who: null, usage: null, download: null, error: "", done: null };
-    const view = { amount: 0, open: false, agreed: false, inviteForm: false, link: "", said: {}, busy: "" };
+    const view = { amount: 0, open: false, agreed: false, needTerms: false, inviteForm: false, link: "", said: {}, busy: "" };
     let over = null;      // the member's overview, as member.js last read it
     let top = null, end = null, title = "", tab = "";
 
@@ -160,7 +178,7 @@
     let invite = PAGE === "member" ? linked || kept("oj-word-invite") : "";
     const cleanAddress = () => history.replaceState(null, "", location.pathname);
 
-    function refusal(words, status) { const e = new Error(words); e.status = status || 0; return e; }
+    function refusal(words, status, data) { const e = new Error(words); e.status = status || 0; e.data = data || null; return e; }
     async function call(action, data, authed) {
       const headers = { "Content-Type": "application/json" };
       if (authed) {
@@ -173,8 +191,33 @@
       catch (e) { throw refusal(UNREACHED); }
       const j = await res.json().catch(() => ({}));
       if (res.status === 401) throw new Error("expired");
-      if (!res.ok || !j.ok) throw refusal((j && typeof j.error === "string" && j.error) || (res.status === 404 ? NOT_NOW : FAILED), res.status);
+      if (!res.ok || !j.ok) throw refusal((j && typeof j.error === "string" && j.error) || (res.status === 404 ? NOT_NOW : FAILED), res.status, j);
       return j;
+    }
+
+    // ── the Word terms ──
+    // Sign-up is open when the terms shown here are the version the server names: the file says its own version.
+    async function checkTerms(signal) {
+      state.join = false;
+      if (!state.terms) return;
+      try {
+        const page = await fetch(R.terms.page, { signal });
+        const text = page.ok ? await page.text() : "";
+        const shown = (/<meta\s+name="oj-terms-version"\s+content="([^"]*)"/i.exec(text) || [])[1] || "";
+        state.join = shown.trim() === state.terms;
+      } catch (e) { state.join = false; }
+    }
+    // Must this person still accept the terms? The server says (whoami's terms_accepted), or has just said so by
+    // refusing a purchase or an invitation; until it is known that they accepted, they are asked.
+    const mustAgree = () => view.needTerms || !(state.who && state.who.terms_accepted === true);
+    // A refusal that asks for the terms (terms_needed, with the version now shown): from here on the terms are
+    // asked for, in the version the server named. -> was it that refusal?
+    async function termsAsked(e) {
+      if (!e || !e.data || e.data.terms_needed !== true) return false;
+      view.needTerms = true;
+      const v = typeof e.data.terms_version === "string" ? e.data.terms_version.trim() : "";
+      if (v && v !== state.terms) { state.terms = v; await checkTerms(); }
+      return true;
     }
 
     // ── is Word on? Asked once. Anything but a plain yes is a no. ──
@@ -189,15 +232,7 @@
         learn(j);
         state.terms = typeof j.terms_version === "string" ? j.terms_version.trim() : "";
         state.buying = j.buying_open === true;
-        // Sign-up is open when the terms shown here are the version the server names: the file says its own version.
-        if (state.terms) {
-          try {
-            const page = await fetch(R.terms.page, { signal: stop ? stop.signal : undefined });
-            const text = page.ok ? await page.text() : "";
-            const shown = (/<meta\s+name="oj-terms-version"\s+content="([^"]*)"/i.exec(text) || [])[1] || "";
-            state.join = shown.trim() === state.terms;
-          } catch (e) { state.join = false; }
-        }
+        await checkTerms(stop ? stop.signal : undefined);
         state.on = true;
         return true;
       } catch (e) { return false; }
@@ -236,13 +271,13 @@
     function termsField(id) {
       id = id || "word-agree";
       return '<div class="field" id="' + id + '-field"><label class="agree"><input type="checkbox" id="' + id + '"> <span>I have read and agree to the <a href="' +
-        esc(R.terms.page) + '" target="_blank" rel="noopener">' + esc(R.terms.name) + "</a>, including prepaid tokens, the charges for use and the daily spending limit.</span></label></div>";
+        esc(R.terms.page) + '" target="_blank" rel="noopener">' + esc(R.terms.name) + "</a>, including prepaid tokens" + (R.dayLimitUsd ? ", the charges for use and the daily spending limit" : " and the charges for use") + ".</span></label></div>";
     }
     function install(url, why) {
       const safe = typeof url === "string" && /^https:\/\//.test(url);
       return "<h3>Install " + esc(R.name) + "</h3>" +
         (safe ? '<p><a class="btn" id="word-download" href="' + esc(url) + '" rel="noopener">Download the installer</a></p>' : '<p class="sub" id="word-download-none">' + esc(why || "The installer is not ready yet.") + "</p>") +
-        '<ol class="steps">' + R.install.map((s) => "<li>" + esc(s) + "</li>").join("") + '</ol><p class="sub word-note">Windows desktop Word only, for now.</p>';
+        '<ol class="steps">' + installSteps(safe ? url : "").map((s) => "<li>" + esc(s) + "</li>").join("") + '</ol><p class="sub word-note">Windows desktop Word only, for now.</p>';
     }
     // Paying: the server names the payment page, and the page goes there and nowhere else.
     async function buy(usd, agreeing) {
@@ -358,9 +393,10 @@
       view.inviteForm = true;
     }
     function dropInvite() { invite = ""; keep("oj-word-invite", ""); view.agreed = false; if (/^#invite=/.test(location.hash)) cleanAddress(); }
-    async function accept() {
+    // agreeing: the person ticked the terms' box for this (in the form they signed up with, or in the invitation's card)
+    async function accept(agreeing) {
       const body = { token: invite };
-      if (state.join) { body.accept_terms = true; body.terms_version = state.terms; }
+      if (agreeing && state.join) { body.accept_terms = true; body.terms_version = state.terms; }
       try {
         const j = await call("share/accept", body, true);
         dropInvite();
@@ -371,6 +407,7 @@
         if (e.message === "expired") throw e;
         if (e.status === 410) dropInvite();       // closed, taken or out of time: the link is of no more use
         view.agreed = false;
+        await termsAsked(e);                      // the terms are not accepted yet: the invitation's card asks for them
         ctx.flash("bad", e.message);
         return false;
       }
@@ -406,7 +443,7 @@
           }
         } else paid = "";
       }
-      if (invite && view.agreed) await accept();
+      if (invite && view.agreed) await accept(true);
     }
 
     // ── the member's page: what the person has ──
@@ -417,6 +454,10 @@
       state.error = "";
       try { state.who = await call("whoami", {}, true); }
       catch (e) { state.who = null; state.usage = null; state.download = null; state.error = e.message === "expired" ? UNREAD : e.message; return null; }
+      // the terms' version as the server names it now (what anyone is told about the product may be a minute old)
+      const named = typeof state.who.terms_version === "string" ? state.who.terms_version.trim() : state.terms;
+      if (named !== state.terms) { state.terms = named; await checkTerms(); }
+      if (state.who.terms_accepted === true) view.needTerms = false;
       if (hasWord()) {
         const got = await Promise.all([call("usage", {}, true).catch(() => null), call("download", {}, true).catch((e) => ({ why: e.message === "expired" ? "" : e.message }))]);
         state.usage = got[0]; state.download = got[1];
@@ -424,13 +465,17 @@
       return state.who;
     }
     // A person who is here for Word and never signed up for the MCP membership: its cards and its card form are
-    // not for them. The server says so (whoami's mcp_signed_up); until it does, a person who registered for the
-    // MCP chose a practice area on the way in, and one who registered for Word was not asked.
+    // not for them (the server refuses them a card, 403). The server says who they are: whoami's mcp_signed_up.
+    // Only when whoami could not be read at all is the page left to tell by itself, so that trouble reading Word
+    // does not put a card form before a person who has no membership: a person who registered for the MCP chose a
+    // practice area on the way in, and one who registered for Word was not asked.
     function only(j) {
       if (!state.on || !j || j.status !== "pending") return false;
-      if (state.who && typeof state.who.mcp_signed_up === "boolean") return !state.who.mcp_signed_up;
+      if (state.who) return state.who.mcp_signed_up === false;
       return !(Array.isArray(j.practice_areas) && j.practice_areas.length);
     }
+    // Is this person's next purchase a first one (the first purchase's least)? The server says: whoami's first_purchase.
+    const firstBuy = () => !state.who || state.who.first_purchase !== false;
 
     function tag(words, kind) { return '<span class="tag' + (kind ? " " + kind : "") + '">' + esc(words) + "</span>"; }
     function said(id) { return '<span class="sub" id="' + id + '" role="status">' + esc(view.said[id] || "") + "</span>"; }
@@ -449,9 +494,10 @@
       if (!state.join) return head + '<p class="sub" id="word-closed">' + esc(NOT_OPEN) + "</p></section>";
       if (!state.buying) return head + '<p class="sub" id="word-closed">' + esc(PAY_CLOSED) + "</p></section>";
       if (!open) return head + '<button type="button" class="btn quiet" data-act="open">Add ' + esc(R.name) + "</button></section>";
+      const agree = mustAgree();        // a person who accepted the terms when they signed up is not asked again
       return head + priceTable() + '<ul class="includes">' + ruleLines().map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul>" +
-        chooser(true) + termsField("word-accept") +
-        '<div class="areas-foot"><button type="button" class="btn" data-act="buy" data-agree="1">Continue to payment</button>' + said("word-said") + "</div>" +
+        chooser(firstBuy()) + (agree ? termsField("word-accept") : "") +
+        '<div class="areas-foot"><button type="button" class="btn" data-act="buy"' + (agree ? ' data-agree="1"' : "") + ">Continue to payment</button>" + said("word-said") + "</div>" +
         '<div class="secure">You pay on our payment processor\'s page. Card details are never stored by Opus Juris.</div></section>';
     }
 
@@ -477,10 +523,14 @@
       let buying;
       if (!holder) buying = '<p class="sub" id="word-no-buy">Only ' + esc(owner) + " buys tokens for this balance.</p>";
       else if (who.buying_open === false) buying = '<p class="sub" id="word-no-buy">' + esc(PAY_CLOSED) + "</p>";
+      else if (mustAgree() && !state.join) buying = '<p class="sub" id="word-no-buy">' + esc(TERMS_WAIT) + "</p>";
       else {
-        const first = typeof who.first_purchase === "boolean" ? who.first_purchase : !w;
-        buying = "<h3>Buy tokens</h3>" + chooser(first) + '<div class="areas-foot"><button type="button" class="btn" data-act="buy">Buy tokens</button>' + said("word-said") + "</div>";
+        // the terms as now shown are asked for with the purchase when the person has not accepted them (a new version, or never)
+        const agree = mustAgree();
+        buying = "<h3>Buy tokens</h3>" + chooser(firstBuy()) + (agree ? termsField("word-accept") : "") +
+          '<div class="areas-foot"><button type="button" class="btn" data-act="buy"' + (agree ? ' data-agree="1"' : "") + ">Buy tokens</button>" + said("word-said") + "</div>";
       }
+      const dayLimit = spend.period === "day" && num(spend.limit_usd) > 0 ? num(spend.limit_usd) : 0;
       const dl = state.download || {};
       return '<section class="card" id="word-card"><div class="head"><div><h2 id="word-card-title">' + esc(R.name) + '</h2><div class="sub" id="word-whose">' +
         esc(holder ? "Your prepaid tokens for the Word add-in. No monthly fee." : "You use " + owner + "'s tokens.") + "</div></div>" +
@@ -489,7 +539,7 @@
         '<div class="plan" id="word-balance"><b>' + esc(dollars(w ? w.balance_usd : 0)) + '</b> <span class="sub">(' + esc(tokens(w ? w.balance_tokens : 0)) + ")</span></div>" +
         '<div class="facts">' + facts.map((f) => "<div><span>" + esc(f[0]) + "</span>" + esc(f[1]) + "</div>").join("") + "</div>" +
         buying + (state.done ? "" : install(dl.url, dl.why)) +
-        '<div class="cancel-row"><p class="sub" id="word-refunds">' + refundLine() + '</p><a class="link muted" href="' + esc(R.terms.page) + '" target="_blank" rel="noopener">' + esc(R.terms.name) + "</a></div></section>";
+        '<div class="cancel-row"><p class="sub" id="word-refunds">' + refundLine(dayLimit) + '</p><a class="link muted" href="' + esc(R.terms.page) + '" target="_blank" rel="noopener">' + esc(R.terms.name) + "</a></div></section>";
     }
 
     function usageCard() {
@@ -513,6 +563,13 @@
         const people = (u.sharing || (state.who && state.who.sharing) || {}).people;
         if (Array.isArray(people) && people.some((p) => !p.holder)) parts.push("<h3>By person</h3>" + table(["Person", "Calls", "Used", "Last used"],
           people.map((p) => [(p.name || p.email || "") + (p.holder ? " (you)" : p.removed ? " (removed)" : ""), String(num(p.calls)), used(p.used_usd, p.used_tokens), date(p.last_used)])));
+        // the holder sees each person's use computer by computer (usage's sharing.people[i].computers)
+        const each = [];
+        if (Array.isArray(people) && people.some((p) => !p.holder)) people.forEach((p) => (Array.isArray(p.computers) ? p.computers : []).forEach((c, i) => each.push([
+          (p.name || p.email || "") + (p.holder ? " (you)" : p.removed ? " (removed)" : ""),
+          !c.machine ? "Not from a computer" : c.name || (p.holder ? machineName(c.machine) : "Computer " + (i + 1)),
+          String(num(c.calls)), used(c.used_usd, c.used_tokens), date(c.last_used)])));
+        if (each.length) parts.push("<h3>By person and computer</h3>" + table(["Person", "Computer", "Calls", "Used", "Last used"], each));
         body = parts.join("") || '<div class="empty">Nothing used yet.</div>';
       }
       return '<section class="card" id="word-usage"><div class="head"><div><h2>Usage</h2><div class="sub">What your work in Word has used.</div></div></div>' + body + "</section>";
@@ -558,7 +615,7 @@
     function inviteCard() {
       const mail = (over && over.email) || "";
       return '<section class="card" id="word-invited"><div class="head"><div><h2 id="word-invited-title">You are invited to use ' + esc(R.name) + '</h2><div class="sub">Accept to use the tokens of the person who invited you. You are signed in as ' +
-        esc(mail) + ". The invitation must have been sent to this address.</div></div></div>" + (state.join ? termsField("word-accept") : "") +
+        esc(mail) + ". The invitation must have been sent to this address.</div></div></div>" + (state.join && mustAgree() ? termsField("word-accept") : "") +
         '<div class="areas-foot"><button type="button" class="btn" data-act="accept">Accept the invitation</button><button type="button" class="link muted" data-act="decline">Not now</button></div></section>';
     }
 
@@ -633,13 +690,19 @@
         say("word-said", "");
         b.disabled = true; b.classList.add("busy");
         try { await buy(view.amount, agreeing); }
-        catch (err) { b.disabled = false; b.classList.remove("busy"); await failed(err, "word-said"); }
+        catch (err) {
+          b.disabled = false; b.classList.remove("busy");
+          // the terms are not accepted yet (the server says so): they are shown with the purchase, which then goes again with the acceptance
+          if (await termsAsked(err)) { view.said["word-said"] = err.message; redraw(); if ($("word-accept")) ui.focus($("word-accept")); return; }
+          await failed(err, "word-said");
+        }
         return;
       }
       if (act === "accept") {
-        if ($("word-accept") && !agreed()) return;
+        const boxed = !!$("word-accept");
+        if (boxed && !agreed()) return;
         b.disabled = true;
-        try { if (await accept()) { await ctx.refresh(); return; } }
+        try { if (await accept(boxed)) { await ctx.refresh(); return; } }
         catch (err) { await failed(err); return; }
         redraw();
         return;
@@ -692,6 +755,6 @@
   }
 
   // go(): the one place the page leaves for another address (the payment page, or the member's page).
-  const api = { start, rules: R, amountOf, least, most, priceRows, ruleLines, format: { dollars, charge, whole, tokens, balanceLine, used }, go(url) { location.href = url; } };
+  const api = { start, rules: R, amountOf, least, most, priceRows, ruleLines, installSteps, format: { dollars, charge, whole, tokens, balanceLine, used }, go(url) { location.href = url; } };
   window.OJWord = api;
 })();

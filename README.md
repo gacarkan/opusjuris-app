@@ -37,15 +37,26 @@ The Sign in link on www.opusjuris.com points here.
   an install does is at the top of `installer/opus-juris-word.nsi`; tests:
   `node --test "test/installer/*.test.js"` (a real install by a test build, in a
   folder and a registry key of the test's own).
-- `test/account/`: tests of `/join/` and `/member/` in jsdom, the back end
-  stubbed: `node --test "test/account/*.test.js"` (jsdom is read from
+- `test/account/`: tests of `/join/`, `/member/` and `/connect/` in jsdom, the
+  back end stubbed: `node --test "test/account/*.test.js"` (jsdom is read from
   `C:\dev\agnus-dei\node_modules`). `baseline/` holds the pages as they were
-  before Word, which the Word-off test compares against.
+  before Word, which the Word-off test compares against. `word-server.js` is the
+  stubbed back end; `word-stub.test.js` compares its answers with the back end's
+  own code when `opusjuris-backend` is beside this project, so the stub cannot
+  drift from it. `publish.test.js` checks what the site publishes (below).
 - `agreement/`: the MCP Membership Agreement members accept on `/join/` (a
   checkbox; the back end refuses a registration without it). Its version is
   `TERMS_VERSION` in `member/member.js` and in the back end's `members.py`.
 - `connect/`: the MCP sign-in page; "MCP member" signs a member in with an
-  emailed code instead of a client code and password.
+  emailed code instead of a client code and password. A sign-in asked for by
+  Opus Juris Word (the back end says `product: "word"`) goes straight to that
+  emailed code, with the product's own words.
+- What is published (`.github/workflows/pages.yml`): only the site itself, copied
+  into `_site`: `CNAME`, `index.html`, `app.js`, `config.js`, `assets/`,
+  `agreement/`, `connect/`, `join/`, `member/`, `open/`, `word/`. Not served:
+  `README.md`, `scripts/`, `test/`, `installer/` and every entry whose name starts
+  with a dot. A new entry at the top of the repository is added to the workflow's
+  `PUBLISH` or `HOLD` list; one that is in neither stops the publish.
 - `config.js`: the vendor project's public URL
   and anon key (public by design) and `apiBase`, the back end's address.
 - Sign in: Account Ref No + admin email, then a one-time code emailed to that

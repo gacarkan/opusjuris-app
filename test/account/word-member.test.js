@@ -7,6 +7,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { open, TERMS_VERSION } = require("./harness.js");
 const { world, wordServer, WORDS, M1, M2 } = require("./word-server.js");
+const { read, ROOT } = require("./harness.js");
 
 const HOLLY = { email: "holly@zztest.test" };
 const page = (w, more) => open(Object.assign({ page: "member", server: wordServer(w), session: { email: w.me.email } }, more || {}));
@@ -68,15 +69,19 @@ test("the holder's view: buy tokens in $100 steps, usage, sharing, computers, th
   h.click(act(h, "buy")); await h.settle();
   assert.deepStrictEqual(h.calls(/\/buy$/).map((c) => [c[1], c[2]]), [[{ usd: 300 }, "Bearer tok-holly@zztest.test"]]);
   assert.deepStrictEqual(h.seen.gone, ["https://checkout.stripe.test/c/pay/cs_test_1"]);
-  // usage: by day, by kind, by computer, by person
-  assert.deepStrictEqual([...h.document.querySelectorAll("#word-usage h3")].map((x) => x.textContent), ["By day", "By kind", "By computer", "By person"]);
+  // usage: by day, by kind, by computer, by person, and each person on each computer
+  assert.deepStrictEqual([...h.document.querySelectorAll("#word-usage h3")].map((x) => x.textContent), ["By day", "By kind", "By computer", "By person", "By person and computer"]);
   const tables = [...h.document.querySelectorAll("#word-usage table")].map((t) => [...t.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => h.text(c))));
   assert.deepStrictEqual(tables[0], [["Dec 31, 2026", "5", "$85.60 (1.712 tokens)"], ["Dec 30, 2026", "3", "$2.00 (0.04 token)"]]);
   assert.deepStrictEqual(tables[1], [["Citation validation", "5", "$2.50 (0.05 token)"], ["Opinion search", "2", "$0.25 (0.005 token)"], ["AI analysis", "1", "$84.85 (1.697 tokens)"]]);
   assert.deepStrictEqual(tables[2], [["OFFICE-PC", "6", "$2.25 (0.045 token)"], ["Computer 2", "2", "$85.35 (1.707 tokens)"]]);
   assert.deepStrictEqual(tables[3], [["Holly Holder (you)", "8", "$87.60 (1.752 tokens)", "Dec 31, 2026"], ["Gus Guest", "3", "$1.50 (0.03 token)", "Dec 31, 2026"]]);
+  // the holder sees what each person used on each computer (usage's sharing.people[i].computers); a computer with no name is numbered
+  assert.deepStrictEqual([...h.document.querySelectorAll("#word-usage table")][4].querySelectorAll("thead th").length, 5);
+  assert.deepStrictEqual(tables[4], [["Holly Holder (you)", "OFFICE-PC", "6", "$2.25 (0.045 token)", "Dec 31, 2026"], ["Holly Holder (you)", "Computer 2", "2", "$85.35 (1.707 tokens)", "Dec 31, 2026"],
+    ["Gus Guest", "GUS-LAPTOP", "2", "$1.00 (0.02 token)", "Dec 31, 2026"], ["Gus Guest", "Computer 2", "1", "$0.50 (0.01 token)", "Dec 30, 2026"]]);
   // the download and the three steps
-  assert.strictEqual(h.$("word-download").getAttribute("href"), "https://downloads.zztest.test/OpusJurisWord-Setup.exe");
+  assert.strictEqual(h.$("word-download").getAttribute("href"), "https://downloads.zztest.test/OpusJurisWord-Setup-1.0.0.exe");
   assert.strictEqual(h.document.querySelectorAll("#word-card .steps li").length, 3);
   // refunds and the daily limit: both by email
   assert.strictEqual(h.text("word-refunds"), "Tokens do not expire. For a refund of unused tokens, or to raise your daily limit of $200, write to info@opusjuris.com.");
@@ -95,7 +100,7 @@ test("a person who uses someone else's tokens sees whose they are, and nothing t
   assert.strictEqual(h.$("word-share"), null, "sharing is the holder's");
   assert.ok(!h.document.querySelector("#word-usage").textContent.includes("By person"));
   assert.deepStrictEqual(facts(h), [["Spent today", "$1.50 of $200"], ["Computers", "0 of 2"], ["Tokens bought by", "Holly Holder"]]);
-  assert.strictEqual(h.$("word-download").getAttribute("href"), "https://downloads.zztest.test/OpusJurisWord-Setup.exe");
+  assert.strictEqual(h.$("word-download").getAttribute("href"), "https://downloads.zztest.test/OpusJurisWord-Setup-1.0.0.exe");
   assert.strictEqual(h.text(h.document.querySelector("#word-machines .empty")), "No computer yet. One is added when you sign in from Word.");
   assert.strictEqual(h.calls(/\/buy/).length, 0);
   h.close();
@@ -110,10 +115,10 @@ test("back from the payment page: credited once, the balance, the download link 
   assert.ok(h.$("flash").classList.contains("ok"));
   assert.strictEqual(h.text("word-done-title"), "Payment received");
   assert.strictEqual(h.text("word-done-said"), "Your tokens were added. Your balance is $400.00 (8 tokens).");
-  assert.strictEqual(h.$("word-download").getAttribute("href"), "https://downloads.zztest.test/OpusJurisWord-Setup.exe");
+  assert.strictEqual(h.$("word-download").getAttribute("href"), "https://downloads.zztest.test/OpusJurisWord-Setup-1.0.0.exe");
   assert.strictEqual(h.text("word-download"), "Download the installer");
   assert.deepStrictEqual([...h.document.querySelectorAll("#word-done .steps li")].map((li) => h.text(li)),
-    ["Close Word, then run the installer you downloaded.", "Open Word and click Opus Juris on the ribbon.", "Sign in with your email address."]);
+    ["Close Word, then run the installer you downloaded (OpusJurisWord-Setup-1.0.0.exe).", "Open Word, then click Draft on the Home tab, in the group Opus Juris.", "Sign in with your email address."]);
   assert.strictEqual(h.document.querySelectorAll("#word-download").length, 1, "the download is offered once on the page");
   assert.strictEqual(h.text("word-balance"), "$400.00 (8 tokens)");
   // the page is read again (as after any action): the payment is not sent a second time
@@ -335,7 +340,7 @@ test("the invitation's link, signed out: name and terms, the code, and the membe
   assert.strictEqual(h.text("word-done-title"), "You are in");
   assert.strictEqual(h.text("word-done-said"), "You use Holly Holder's tokens. The balance is $400.00 (8 tokens).");
   assert.strictEqual(h.text("word-whose"), "You use Holly Holder's tokens.");
-  assert.strictEqual(h.$("word-download").getAttribute("href"), "https://downloads.zztest.test/OpusJurisWord-Setup.exe");
+  assert.strictEqual(h.$("word-download").getAttribute("href"), "https://downloads.zztest.test/OpusJurisWord-Setup-1.0.0.exe");
   assert.strictEqual(act(h, "buy"), undefined, "no purchase");
   assert.strictEqual(h.calls(/\/buy/).length, 0);
   assert.strictEqual(h.calls(/card-session/).length, 0);
@@ -502,4 +507,203 @@ test("the prices and the rules are read from one place: the server's numbers cha
   for (let i = 0; i < 20; i++) h.click(act(h, "more"));
   assert.strictEqual(h.text("word-amount"), "$2,000.00 (50 tokens)");
   h.close();
+});
+
+// ── the server's own fields, and its refusals that ask for the terms (word_addin_routes.py as it is now) ──
+
+test("the payment page given up (?paid=cancel): a plain line, no error, and the person is where they can buy again", async () => {
+  // a holder: their page as it is, with the line above it
+  let h = await page(world(), { search: "?paid=cancel" });
+  assert.strictEqual(h.text("flash"), "No tokens were bought, and nothing was charged.");
+  assert.ok(!h.$("flash").classList.contains("bad") && !h.$("flash").classList.contains("hidden"), "said plainly, not as an error");
+  assert.strictEqual(h.$("word-error"), null);
+  assert.strictEqual(h.$("word-done"), null, "nothing is announced as paid");
+  assert.strictEqual(h.text("word-balance"), "$312.40 (6.248 tokens)", "the balance is untouched");
+  assert.ok(act(h, "buy"), "they can buy again");
+  assert.strictEqual(h.calls(/buy\/done/).length, 0, "nothing is asked of the server about a payment that was not made");
+  assert.strictEqual(h.window.location.search, "", "a reload does not say it again");
+  assert.deepStrictEqual(h.seen.errors, []);
+  h.close();
+  // someone who was adding Word: the step is open again, at the amount's least
+  h = await page(world(Object.assign({}, NOBODY, MAX)), { search: "?paid=cancel" });
+  assert.strictEqual(h.text("flash"), "No tokens were bought, and nothing was charged.");
+  assert.ok(!h.$("flash").classList.contains("bad"));
+  assert.strictEqual(h.text("word-amount"), "$400.00 (8 tokens)");
+  assert.strictEqual(mcpCards(h).filter((c) => h.shown(c)).length, 5, "their membership's page is whole");
+  h.close();
+  // signed out when they come back: said once they are in, and nothing sent as a payment
+  h = await open({ page: "member", server: wordServer(world()), search: "?paid=cancel" });
+  h.type("email", "holly@zztest.test"); h.submit("form-start"); await h.settle();
+  await h.code("123456");
+  assert.strictEqual(h.text("flash"), "No tokens were bought, and nothing was charged.");
+  assert.strictEqual(h.calls(/buy\/done/).length, 0);
+  h.close();
+});
+
+test("whether the next purchase is a first one is the server's word (first_purchase), not whether there is a balance", async () => {
+  // a balance but nothing bought into it yet (tokens given by Opus Juris): the first purchase's least
+  let h = await page(world({ purchases: 0 }));
+  assert.strictEqual(h.text(h.document.querySelector('label[for="word-amount"]')), "First purchase");
+  assert.strictEqual(h.text("word-amount"), "$400.00 (8 tokens)");
+  assert.strictEqual(act(h, "less").disabled, true);
+  h.close();
+  // bought before, and the balance since refunded to nothing and its row gone: a later purchase, in single steps
+  const w = world({ wallet: null, people: [] });
+  const server = wordServer(w);
+  h = await open({ page: "member", session: HOLLY, server: (p, b, hd, who) => { const r = server(p, b, hd, who); if (p === "/api/addin/whoami") r.json.first_purchase = false; return r; } });
+  assert.strictEqual(h.text(h.document.querySelector('label[for="word-amount"]')), "Amount");
+  assert.strictEqual(h.text("word-amount"), "$100.00 (2 tokens)");
+  h.close();
+});
+
+test("who has the MCP membership is the server's word (mcp_signed_up), whatever the practice areas say", async () => {
+  // an MCP registrant who has chosen no practice area yet: still theirs to add a card to
+  let w = world(Object.assign({}, NOBODY, { mcpSignedUp: true }));
+  let h = await page(w);
+  assert.strictEqual(mcpCards(h).filter((c) => h.shown(c)).length, 4);
+  assert.strictEqual(h.$("word-add-mcp"), null);
+  h.close();
+  // a Word-only person whose account somehow lists a practice area: no MCP card, and the card form is never asked for
+  w = world({ member: "pending", mcpSignedUp: false });
+  h = await page(w);
+  assert.strictEqual(mcpCards(h).filter((c) => h.shown(c)).length, 0);
+  assert.strictEqual(h.calls(/card-session|card-added|default-card/).length, 0);
+  assert.ok(h.$("word-add-mcp"));
+  h.close();
+  // the server refuses a Word-only person the MCP's card routes (403), and says why in plain words
+  h = await page(world(), { search: "?card=cs_fromelsewhere" });
+  assert.deepStrictEqual(h.calls(/card-added/).map((c) => c[1]), [{ session_id: "cs_fromelsewhere" }]);
+  assert.strictEqual(h.text("flash"), WORDS.MCP_NOT_JOINED);
+  assert.strictEqual(h.text("word-balance"), "$312.40 (6.248 tokens)", "their Word page stands");
+  assert.strictEqual(h.calls(/card-session/).length, 0);
+  h.close();
+});
+
+test("the terms are asked for with a purchase when the server says they are not accepted (terms_accepted)", async () => {
+  // a holder who accepted them: nothing to tick, and the purchase carries no acceptance
+  let h = await page(world());
+  assert.strictEqual(h.$("word-accept"), null);
+  h.close();
+  // a new version since: the box is in the Word card, and nothing is sent until it is ticked
+  const w = world({ termsAccepted: false });
+  h = await page(w);
+  assert.ok(h.$("word-accept"), "the terms are asked for");
+  assert.strictEqual(h.document.querySelector("#word-accept-field a").getAttribute("href"), "../agreement/word-terms.html");
+  h.click(act(h, "buy")); await h.settle();
+  assert.strictEqual(h.text("word-accept-why"), "Read and accept the Opus Juris Word Terms to continue.");
+  assert.strictEqual(h.calls(/\/buy$/).length, 0);
+  h.tick_("word-accept"); h.click(act(h, "buy")); await h.settle();
+  assert.deepStrictEqual(h.calls(/\/buy$/).map((c) => c[1]), [{ usd: 100, accept_terms: true, terms_version: TERMS_VERSION }]);
+  assert.deepStrictEqual(h.seen.gone, ["https://checkout.stripe.test/c/pay/cs_test_1"]);
+  h.close();
+  // someone adding Word who accepted the terms when they signed up is not asked again
+  h = await page(world(NOBODY));
+  assert.strictEqual(h.$("word-accept"), null);
+  h.click(act(h, "buy")); await h.settle();
+  assert.deepStrictEqual(h.calls(/\/buy$/).map((c) => c[1]), [{ usd: 400 }]);
+  h.close();
+});
+
+test("a purchase refused with terms_needed shows the terms step, and goes again with the acceptance", async () => {
+  const w = world();
+  const h = await page(w);
+  assert.strictEqual(h.$("word-accept"), null, "the page was told they are accepted");
+  h.click(act(h, "more"));
+  w.termsAccepted = false;                       // a new version was published since the page was read
+  h.click(act(h, "buy")); await h.settle();
+  assert.deepStrictEqual(h.calls(/\/buy$/).map((c) => c[1]), [{ usd: 200 }]);
+  assert.deepStrictEqual(h.seen.gone, [], "refused: nowhere to go");
+  assert.strictEqual(h.text("word-said"), WORDS.TERMS_NEEDED, "the server's own words");
+  assert.ok(h.$("word-accept"), "the terms step is shown");
+  assert.strictEqual(h.document.activeElement.id, "word-accept", "the keyboard is on the box");
+  assert.strictEqual(h.text("word-amount"), "$200.00 (4 tokens)", "the amount chosen is kept");
+  assert.strictEqual(act(h, "buy").disabled, false);
+  h.tick_("word-accept"); h.click(act(h, "buy")); await h.settle();
+  assert.deepStrictEqual(h.calls(/\/buy$/)[1][1], { usd: 200, accept_terms: true, terms_version: TERMS_VERSION });
+  assert.deepStrictEqual(h.seen.gone, ["https://checkout.stripe.test/c/pay/cs_test_1"]);
+  assert.deepStrictEqual(h.seen.errors, []);
+  h.close();
+  // the version the server names is not the one this site shows yet: nobody is asked to accept what they cannot read
+  const v = world(), g = await page(v);
+  v.termsAccepted = false; v.terms = "2099-01";
+  g.click(act(g, "buy")); await g.settle();
+  assert.strictEqual(act(g, "buy"), undefined);
+  assert.strictEqual(g.$("word-accept"), null);
+  assert.strictEqual(g.text("word-no-buy"), "Buying tokens is closed until the Opus Juris Word Terms are published here.");
+  assert.strictEqual(g.calls(/\/buy$/).length, 1);
+  g.close();
+});
+
+test("an invitation refused with terms_needed asks for the terms, and is taken with the acceptance", async () => {
+  // an MCP member invited, who the page was told has accepted the terms: no box
+  const w = world(Object.assign({}, NOBODY, { member: "active", termsAccepted: true, me: { email: "gus@zztest.test", name: "Gus Guest", id: "m2" } }));
+  const h = await page(w, { hash: "#invite=" + w.inviteToken });
+  assert.strictEqual(h.$("word-accept"), null);
+  w.termsAccepted = false;
+  h.click(act(h, "accept")); await h.settle();
+  assert.deepStrictEqual(h.calls(/share\/accept/).map((c) => c[1]), [{ token: w.inviteToken }]);
+  assert.strictEqual(h.text("flash"), WORDS.TERMS_NEEDED);
+  assert.ok(h.$("word-invited"), "the invitation is still theirs to take");
+  assert.ok(h.$("word-accept"), "with the terms to accept");
+  assert.strictEqual(h.window.sessionStorage.getItem("oj-word-invite"), w.inviteToken);
+  h.click(act(h, "accept")); await h.settle();
+  assert.strictEqual(h.calls(/share\/accept/).length, 1, "not sent again without the box");
+  h.tick_("word-accept"); h.click(act(h, "accept")); await h.settle();
+  assert.deepStrictEqual(h.calls(/share\/accept/)[1][1], { token: w.inviteToken, accept_terms: true, terms_version: TERMS_VERSION });
+  assert.strictEqual(h.text("word-whose"), "You use Holly Holder's tokens.");
+  assert.strictEqual(h.$("word-invited"), null);
+  h.close();
+});
+
+test("the daily limit is the server's: none named, none stated; a person's own limit is the one their page names", async () => {
+  // about's daily_limit_usd is null when the limit is off or is not counted by the day
+  let w = world(Object.assign({}, NOBODY, MAX, { cap: null }));
+  let h = await page(w, { hash: "#word" });
+  assert.strictEqual(h.window.OJWord.rules.dayLimitUsd, null);
+  const rules = [...h.document.querySelectorAll("#word-add .includes li")].map((li) => h.text(li));
+  assert.ok(!rules.some((l) => /a day|daily/.test(l)), rules.join(" | "));
+  assert.ok(rules.includes("Tokens do not expire.") && rules.includes("Two computers for each person."));
+  assert.match(h.text("word-accept-field"), /including prepaid tokens and the charges for use\.$/);
+  assert.ok(!/undefined|null|NaN/.test(h.$("word-add").textContent), "nothing unfinished where the limit was");
+  h.close();
+  h = await page(world({ cap: null }));
+  assert.strictEqual(h.text("word-refunds"), "Tokens do not expire. For a refund of unused tokens, write to info@opusjuris.com.");
+  assert.deepStrictEqual(facts(h)[0], ["Spent today", "$12.50"]);
+  h.close();
+  // counted by the month: no daily limit is stated anywhere, and the person's page says what they spent this month
+  h = await page(world({ capPeriod: "month" }));
+  assert.strictEqual(h.window.OJWord.rules.dayLimitUsd, null);
+  assert.strictEqual(h.text("word-refunds"), "Tokens do not expire. For a refund of unused tokens, write to info@opusjuris.com.");
+  assert.deepStrictEqual(facts(h)[0], ["Spent this month", "$12.50 of $200"]);
+  h.close();
+  // a limit staff raised for this person is the one their page names
+  const server = wordServer(world());
+  h = await open({ page: "member", session: HOLLY, server: (p, b, hd, who) => { const r = server(p, b, hd, who); if (p === "/api/addin/whoami") r.json.spending.limit_usd = 500; return r; } });
+  assert.strictEqual(h.text("word-refunds"), "Tokens do not expire. For a refund of unused tokens, or to raise your daily limit of $500, write to info@opusjuris.com.");
+  h.close();
+});
+
+test("the three install steps say what the installer's last page says, and name the file the download gives", async () => {
+  const nsi = read(ROOT, "installer", "opus-juris-word.nsi"), manifest = read(ROOT, "word", "manifest.xml");
+  // the installer's own words, and the ribbon's labels they come from
+  assert.ok(nsi.includes('"Open Word, then click Draft on the Home tab (group Opus Juris) and sign in."'));
+  assert.match(manifest, /<bt:String id="open\.label" DefaultValue="Draft" \/>/);
+  assert.match(manifest, /<bt:String id="group\.label" DefaultValue="Opus Juris" \/>/);
+  assert.match(read(ROOT, "installer", "build.js"), /"OpusJurisWord-Setup-" \+ info\.version/);
+  const h = await page(world());
+  const steps = [...h.document.querySelectorAll("#word-card .steps li")].map((li) => h.text(li));
+  assert.deepStrictEqual(steps, ["Close Word, then run the installer you downloaded (OpusJurisWord-Setup-1.0.0.exe).",
+    "Open Word, then click Draft on the Home tab, in the group Opus Juris.", "Sign in with your email address."]);
+  assert.ok(!/on the ribbon/.test(steps.join(" ")), "the old words are gone");
+  const S = h.window.OJWord.installSteps;
+  assert.strictEqual(h.window.OJWord.rules.installer, "OpusJurisWord-Setup");
+  // the file's name is read from the download's address when it is the installer's; else the steps say how it starts
+  assert.strictEqual(S("https://dl.zztest.test/a/b/OpusJurisWord-Setup-2.3.10.exe?x=1")[0], "Close Word, then run the installer you downloaded (OpusJurisWord-Setup-2.3.10.exe).");
+  for (const url of ["https://drive.zztest.test/file/d/abc123/view", "https://dl.zztest.test/evil<script>.exe", "https://dl.zztest.test/Other-Setup.exe", ""])
+    assert.strictEqual(S(url)[0], "Close Word, then run the installer you downloaded (its name starts with OpusJurisWord-Setup).", url);
+  h.close();
+  // the installer not ready yet: the steps are still the same three
+  const none = await page(world({ download: null }));
+  assert.strictEqual([...none.document.querySelectorAll("#word-card .steps li")].map((li) => none.text(li))[0], "Close Word, then run the installer you downloaded (its name starts with OpusJurisWord-Setup).");
+  none.close();
 });

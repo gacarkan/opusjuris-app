@@ -255,6 +255,13 @@ test("the account screen: balance, spending, prices, the person's computers, Sig
   assert.strictEqual(p.win.localStorage.getItem("ojw.tokens"), null);
   assert.strictEqual(p.$("ojBalance").hidden, true);
   assert.strictEqual(p.$("screen"), null);
+  // the sign-in is ended on the server too: its tokens stop working there, not only here
+  await h.until(() => p.server.ended === 1);
+  const out = p.server.calls.filter((c) => c.path === "/api/addin/signout");
+  assert.strictEqual(out.length, 1);
+  assert.strictEqual(out[0].auth, "Bearer oj_mcpu_a1");
+  assert.deepStrictEqual(out[0].body, { refresh_token: "oj_mcpr_r1" });
+  assert.strictEqual(text(p.doc.querySelector(".oj-gate-note") || null), "", "nothing is said of it: the person asked to sign out");
   p.close();
 });
 
@@ -391,6 +398,34 @@ test("Analyze: the AI contract's start and result, the review drawn, its cost sh
   assert.ok(link, "the case is a link");
   link.click();
   assert.match(opened[0], /Ashcroft v\. Iqbal, 556 U\.S\. 662/);
+  p.close();
+});
+
+test("Analyze, its answer lost on the way: asked for again, the review drawn, and what it cost shown once", async () => {
+  const p = await h.signedIn({ doc: { text: DOC } });
+  let asked = 0, starts = 0;
+  const costs = [];
+  p.win.OJ.on("cost", (c) => costs.push(c));
+  p.server.routes["/api/addin/ai/start"] = () => { starts++; return { status: 200, json: { ok: true, job: "job-lost-9" } }; };
+  p.server.routes["/api/addin/ai/result"] = () => {
+    asked++;
+    if (asked === 1) return { status: 200, json: { ok: true, status: "working" } };
+    if (asked === 2) return { status: 200, json: undefined };            // the answer was handed over and cut short on the way
+    if (asked === 3) return { status: 502, json: undefined };            // then a gateway's error
+    return { status: 200, json: { ok: true, status: "done", again: true, result: { text: "OVERALL\nBottom line: plausibility is argued well." },
+      cost: { tokens: "0.0084", usd: "0.42" }, balance: { tokens: 6.2396, usd: 311.98, low: false, out: false } } };
+  };
+  p.win.OJPane.showScreen("analysis");
+  p.$("anRunBtn").click();
+  await h.until(() => /plausibility is argued well/.test(text(p.$("anOut"))));
+  assert.strictEqual(asked, 4);
+  assert.strictEqual(starts, 1, "the analysis was not started again, so it was charged once");
+  assert.strictEqual(text(p.$("anFlash")), "", "the person was told of no error");
+  assert.strictEqual(costs.length, 1, "one cost");
+  assert.strictEqual(text(p.$("ojWorking")), "This cost $0.42 (0.0084 tokens).");
+  assert.strictEqual(p.doc.querySelectorAll(".oj-cost").length, 1, "one cost line");
+  assert.strictEqual(p.$("ojBalance").textContent, "$311.98 (6.2396 tokens)");
+  await h.until(() => p.server.count("/analysis/put") === 1);
   p.close();
 });
 

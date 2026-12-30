@@ -1,5 +1,14 @@
-# Publishes the portal (static files at the repo root) to GitHub Pages on
-# every push to main. No build step.
+# Publishes the site (app.opusjuris.com) to GitHub Pages on every push to
+# main. No build step: the pages and what they load are copied into _site as
+# they are, and only _site is uploaded. Nothing else in the repository is
+# served: not the scripts that build the Word pane, not the tests, not the
+# installer's sources, not the notes for people working on the site.
+#
+# Every entry at the top of the repository is named below, in PUBLISH or in
+# HOLD. A new one that is in neither stops the publish and says so, so nothing
+# is served, or left out, without someone deciding. Entries whose name starts
+# with a dot (.github, .gitignore) are never published.
+# test/account/publish.test.js checks these two lists against the repository.
 name: Publish to GitHub Pages
 
 on:
@@ -27,8 +36,24 @@ jobs:
       - uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Gather the site
+        env:
+          # Served at app.opusjuris.com: the pages, their scripts and pictures, the Word pane, the agreements.
+          PUBLISH: CNAME index.html app.js config.js assets agreement connect join member open word
+          # Kept out of the site: the read-me, the build scripts, the tests, the installer's sources.
+          HOLD: README.md scripts test installer
+        run: |
+          set -euo pipefail
+          for entry in *; do
+            case " $PUBLISH $HOLD " in
+              *" $entry "*) ;;
+              *) echo "::error::'$entry' is at the top of the repository and pages.yml names it in neither PUBLISH nor HOLD. Add it to one of them."; exit 1 ;;
+            esac
+          done
+          mkdir _site
+          cp -R $PUBLISH _site/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4

@@ -24,6 +24,7 @@
     clientName: "Opus Juris Word",
     pollMs: 1200,        // an AI answer is asked for this often, growing to pollMaxMs
     pollMaxMs: 2000,
+    retryMs: [1500, 3000, 6000, 10000],   // an AI answer lost on the way is asked for again after each of these waits, then the person is told
     recheckMs: 20000     // while charged calls are stopped, the balance is looked at again this often at most
   };
   try { var given = window.OJ_CONFIG || {}; for (var k in given) if (Object.prototype.hasOwnProperty.call(given, k)) CFG[k] = given[k]; } catch (_) {}
@@ -45,7 +46,8 @@
     input: "Opus Juris could not use that request.",
     offline: "Could not reach Opus Juris. Check your connection and try again.",
     failed: "Opus Juris could not finish that. Try again.",
-    stopped: "Stopped waiting. The work may still finish, and is charged if it does."
+    stopped: "Stopped waiting. The work may still finish, and is charged if it does.",
+    lost: "The answer did not reach this computer. Check your connection and try again. If the work finished, it was charged."
   };
 
   function Refusal(code, message, status, data) {
@@ -186,7 +188,7 @@
   function refusalOf(route, status, data) {
     data = data || {};
     var said = typeof data.error === "string" ? data.error : "";
-    var code = { balance: "balance", cap: "cap", limit: "busy", product: "refused", machine: "machine", input: "input" }[data.code] || "";
+    var code = { balance: "balance", cap: "cap", limit: "busy", product: "refused", machine: "machine", input: "input", gone: "failed" }[data.code] || "";
     if (!code) {
       if (status === 401) code = "signin";
       else if (status === 402 || data.buy_tokens) code = "balance";
@@ -222,7 +224,13 @@
     try {
       return await window.fetch(CFG.api + "/api/addin/" + route, { method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + access }, body: JSON.stringify(payload) });
-    } catch (_) { throw Refusal("offline"); }
+    } catch (_) { var lost = Refusal("offline"); lost.transit = true; throw lost; }
+  }
+  // Did the answer fail on the way, not at the server's own word? A reply that should have been the server's JSON
+  // and could not be read (cut short), or a gateway in between answering for it. A plain no (400s) is the server's.
+  function inTransit(status, data) {
+    if (data === null) return status < 400 || status >= 500;
+    return (status === 502 || status === 503 || status === 504) && typeof data.ok !== "boolean";
   }
 
   async function call(route, body, how) {
@@ -241,12 +249,14 @@
     if (res.status === 401) { t = await renew(t.access); res = await post(route, payload, t.access); }
     var data = null;
     try { data = await res.json(); } catch (_) {}
+    if (data === null || typeof data !== "object") data = null;
     if (res.ok && data && data.ok !== false) {
       noteBalance(data);
       if (Number(data.charged_tokens) > 0) emit("cost", { kind: route, cost: { tokens: Number(data.charged_tokens), usd: Number(data.charged_usd) } });
       return data;
     }
     var e = refusalOf(route, res.status, data);
+    if (inTransit(res.status, data)) e.transit = true;
     if (e.code === "signin") { forget(); emit("signout", { reason: "ended" }); }
     // The computer is not on the person's list yet (a new sign-in elsewhere, or one removed): add it and ask again.
     if (e.code === "machine" && !how.registered) { await registerMachine(); return call(route, body, { registered: true, again: how.again }); }
@@ -338,9 +348,30 @@
     await registerMachine();          // a third computer is refused here: code "machines"
     return whoami();
   }
-  function signOut() { forget(); emit("signout", { reason: "asked" }); }
+  // Sign out: the sign-in is ended on the server first (its access and refresh tokens stop working there), then
+  // forgotten here. The server is told by the tokens alone, with no machine id. The person is signed out at once
+  // whatever the server answers, or if it is never reached. -> a promise that ends when the server has been told.
+  function signOut() {
+    var t = readJson(KEY_TOKENS) || {}, told = Promise.resolve();
+    if (t.access || t.refresh) {
+      var headers = { "Content-Type": "application/json" };
+      if (t.access) headers.Authorization = "Bearer " + t.access;
+      try {
+        told = Promise.resolve(window.fetch(CFG.api + "/api/addin/signout", { method: "POST", headers: headers, keepalive: true,
+          body: JSON.stringify(t.refresh ? { refresh_token: String(t.refresh) } : {}) })).then(function () {}, function () {});
+      } catch (_) { told = Promise.resolve(); }
+    }
+    forget(); emit("signout", { reason: "asked" });
+    return told;
+  }
 
   // ── AI: start, then ask for the answer until it is there ──────────────────
+  // An answer lost on the way (no connection, a reply cut short, a gateway's error) is asked for again: the server
+  // keeps a finished answer some minutes and gives the same one again, marked `again`, with no second charge. So
+  // the pane asks a few more times, further apart each time, before it tells the person; and what a job cost is
+  // said once, however often its answer arrives.
+  var costSaid = {};
+  function retryGaps() { return Array.isArray(CFG.retryMs) ? CFG.retryMs.map(Number).filter(function (n) { return n >= 0; }) : []; }
   function ai(kind, body) {
     var stopped = false, wake = null, halt = null;
     // Stop waiting takes effect at once, also while an answer is being asked for (the server may run the
@@ -351,17 +382,22 @@
       emit("working", { kind: kind, on: true, stop: function () { p.cancel(); } });
       try {
         var started = await call("ai/start", Object.assign({ kind: kind }, body || {}));
-        var job = started.job, wait = CFG.pollMs, misses = 0;
+        var job = started.job, wait = CFG.pollMs, lost = 0, gaps = retryGaps();
         for (;;) {
           await new Promise(function (r) { wake = r; setTimeout(r, wait); });
           if (stopped) throw Refusal("stopped");
           var r;
-          try { r = await Promise.race([call("ai/result", { job: job }, { again: true }), halted]); misses = 0; }
-          catch (e) { if (e.code === "offline" && ++misses < 5) continue; throw e; }
+          try { r = await Promise.race([call("ai/result", { job: job }, { again: true }), halted]); lost = 0; }
+          catch (e) {
+            if (!e || !e.transit) throw e;
+            if (lost >= gaps.length) throw Refusal("offline", WORDS.lost, e.status);
+            wait = gaps[lost++];
+            continue;
+          }
           if (r.status === "done") {
             noteBalance(r.balance);
-            if (r.cost) emit("cost", { kind: kind, cost: r.cost });
-            return { result: r.result || {}, cost: r.cost || null, balance: r.balance || null };
+            if (r.cost && !costSaid[job]) { costSaid[job] = true; emit("cost", { kind: kind, cost: r.cost }); }
+            return { result: r.result || {}, cost: r.cost || null, balance: r.balance || null, again: r.again === true };
           }
           if (r.status === "failed") throw Refusal("failed", typeof r.error === "string" ? r.error : "");
           wait = Math.min(CFG.pollMaxMs, wait + 200);

@@ -440,8 +440,18 @@ test("Copy with citation for a section gives the subsection", async () => {
   assert.equal(nj.menu().cite("x", nj.range(b[1], "second rule")).plain, "N.J.S.A. 2A:15-5.2(b)");
 });
 
+// One search over several jurisdictions, as the server answers it (word_addin.merge_search): the rows dealt out in
+// turn, each naming its jurisdiction, with how many each has; charged once.
+function several(b, rowsOf) {
+  const per = b.jurisdictions.map((j) => ({ jurisdiction: j, count: rowsOf(j).length, shown: rowsOf(j).length }));
+  const results = b.jurisdictions.flatMap((j) => rowsOf(j).map((r) => Object.assign({}, r, { jurisdiction: j })));
+  return { ok: true, result: { count: results.length, results, shown: results.length, capped: false, jurisdictions: per }, charged_usd: 0.125, charged_tokens: 0.0025, balance_tokens: 9 };
+}
+
 test("favorites are saved through OJ.prefs.put and searches default to them", async () => {
-  const t = mount({ prefs: { opinion_jurisdictions: ["NJ"], statute_jurisdictions: ["nj"] } });
+  const t = mount({ prefs: { opinion_jurisdictions: ["NJ"], statute_jurisdictions: ["nj"] }, routes: {
+    "search-opinions": (b) => (b.jurisdictions ? several(b, (j) => (j === "NJ" ? [ROWS[0]] : [ROWS[1]]))
+      : { ok: true, result: { count: ROWS.length, results: ROWS }, charged_usd: 0.125, charged_tokens: 0.0025, balance_tokens: 9 }) } });
   t.w.OJViewers.showOpinions();
   await settle();
   assert.match(t.$(".ojv-jval").textContent, /Favorites \(NJ\)/);
@@ -453,16 +463,19 @@ test("favorites are saved through OJ.prefs.put and searches default to them", as
   assert.deepEqual(JSON.parse(JSON.stringify(t.puts)), [{ opinion_jurisdictions: ["NJ", "NY"] }]);
   assert.equal(t.$('.ojv-star[data-j="NY"]').getAttribute("aria-pressed"), "true");
   assert.equal(t.of("search-opinions").length, 0, "a star is not a search");
+  assert.equal(t.$(".ojv-jnote"), null, "nothing says several searches are charged: one search is one charge");
+  assert.ok(!/searches are charged|search for each/i.test(t.$("#ojv-opinions").textContent));
   await t.search("summary judgment");
-  assert.deepEqual(t.of("search-opinions").map((c) => c.body), [{ query: "summary judgment", jurisdiction: "NJ" }, { query: "summary judgment", jurisdiction: "NY" }]);
-  assert.equal(t.$$(".ojv-list .ojv-row").length, 2, "the same decision found twice is listed once");
-  assert.match(t.$(".ojv-where").textContent, /Searched New Jersey and New York\. Charged 0\.005 token\./);
+  assert.deepEqual(t.of("search-opinions").map((c) => c.body), [{ query: "summary judgment", jurisdictions: ["NJ", "NY"] }], "one call for both favorites");
+  assert.equal(t.$$(".ojv-list .ojv-row").length, 2);
+  assert.equal(t.$(".ojv-where").textContent, "Searched New Jersey (1) and New York (1). Charged 0.0025 token.");
   // one jurisdiction picked for this search (the list stays open after a star, and shuts on a pick)
   t.$('.ojv-jname[data-j="federal"]').click();
   assert.equal(t.$(".ojv-jlist"), null);
   assert.equal(t.$(".ojv-jval").textContent, "Federal");
   await t.search("summary judgment");
-  assert.deepEqual(t.of("search-opinions")[2].body, { query: "summary judgment", jurisdiction: "federal" });
+  assert.deepEqual(t.of("search-opinions")[1].body, { query: "summary judgment", jurisdiction: "federal" });
+  assert.equal(t.of("search-opinions").length, 2, "two searches so far, two calls");
   // a star taken away is saved too
   t.$(".ojv-jbtn").click();
   t.$('.ojv-star[data-j="NJ"]').click();
@@ -580,7 +593,7 @@ test("the citing list's failure does not break the reader; when the route answer
   t.$(".ojv-cited").click();
   await settle();
   assert.deepEqual(t.of("citing")[0].body, { id: "op1" });
-  assert.equal(t.$(".ojv-citingmsg").textContent, "The citing decisions list is not available yet.");
+  assert.equal(t.$(".ojv-citingmsg").textContent, "Not found.", "a refusal is said in the server's own words, under the links");
   assert.match(t.$(".ojv-optext").textContent, /plausible grounds/);
   assert.equal(t.$(".ojv-ttl .ojv-tn").textContent, "Bell Atlantic Corp. v. Twombly");
   assert.equal(t.menu().root, t.$(".ojv-optext"), "the selection menu is still on the text");
@@ -603,6 +616,149 @@ test("the citing list's failure does not break the reader; when the route answer
   assert.ok(t.$(".ojv-citing .cgrow"), "Back returns to the citing list");
   t.pane.screens.opinions.back();
   assert.equal(t.$(".ojv-ttl .ojv-tn").textContent, "Conley v. Gibson");
+});
+
+test("the citing list is the server's own (free): asked for by the decision's id, drawn, and each of its ways of having none", async () => {
+  const LIST = { found: true, id: "op1", case_name: "Bell Atlantic Corp. v. Twombly", citation: "550 U.S. 544", count: 2, capped: false, total: 2, results: [
+    { id: "op9", case_name: "Ashcroft v. Iqbal", citation: "556 U.S. 662", court: "Supreme Court of the United States", year: "2009", precedential_status: "Published", times_cited: 900 },
+    { id: "op2", case_name: "Conley v. Gibson", citation: "355 U.S. 41", court: "Supreme Court of the United States", year: "1957", precedential_status: "Published" }] };
+  const t = mount({ routes: { citing: () => ({ ok: true, result: LIST, charged_usd: 0, charged_tokens: 0, balance_tokens: 9 }) } });
+  t.w.OJViewers.openOpinion({ id: "op1" });
+  await settle();
+  assert.equal(t.of("citing").length, 0, "nothing is asked until the person asks");
+  t.$(".ojv-cited").click();
+  await settle();
+  assert.deepEqual(t.of("citing").map((c) => c.body), [{ id: "op1" }], "one call, by the decision's id");
+  assert.match(t.$(".ojv-citing .cgs").textContent, /2 decisions cite this case\./);
+  assert.deepEqual(t.$$(".ojv-citing .cgrow a.cgname").map((a) => a.textContent), ["Ashcroft v. Iqbal", "Conley v. Gibson"]);
+  assert.ok(!/not available|Charged/.test(t.$("#ojv-opinions").textContent), "it is there, and it is free");
+  // back to the decision and again: the list is kept, not asked for twice
+  t.pane.screens.opinions.back();
+  assert.match(t.$(".ojv-optext").textContent, /plausible grounds/);
+  t.$(".ojv-cited").click();
+  await settle();
+  assert.equal(t.of("citing").length, 1);
+  assert.ok(t.$(".ojv-citing .cgrow"));
+
+  // a decision opened by its citation alone is asked for by its id once the server has said it
+  const c = mount({ routes: { citing: () => ({ ok: true, result: { found: true, id: "op2", count: 0, capped: false, results: [] } }) } });
+  c.w.OJViewers.openOpinion({ citation: "355 U.S. 41" });
+  await settle();
+  c.$(".ojv-cited").click();
+  await settle();
+  assert.deepEqual(c.of("citing")[0].body, { id: "op2" });
+  assert.match(c.$(".ojv-citing").textContent, /No decision in the library cites this case/i);
+
+  // the case is not in the library's citation graph; the calls-a-minute limit; the connection
+  for (const [route, words] of [
+    [() => ({ ok: true, result: { found: false, count: 0, results: [] } }), "This case is not in the library."],
+    [() => { throw refused("busy", "Too many requests. Wait a minute and try again."); }, "Too many requests. Wait a minute and try again."],
+    [() => { throw refused("offline", "Could not reach Opus Juris. Check your connection and try again."); }, "Could not reach Opus Juris. Check your connection and try again."],
+    [() => ({ ok: true, result: {} }), "The citing decisions could not be listed. Try again."]]) {
+    const n = mount({ routes: { citing: route } });
+    n.w.OJViewers.openOpinion({ id: "op1" });
+    await settle();
+    n.$(".ojv-cited").click();
+    await settle();
+    assert.equal(n.$(".ojv-citingmsg").textContent, words);
+    assert.match(n.$(".ojv-optext").textContent, /plausible grounds/, "the decision stays as it is");
+    assert.equal(n.$(".ojv-citing"), null);
+    // and it can be asked for again
+    n.$(".ojv-cited").click();
+    await settle();
+    assert.equal(n.of("citing").length, 2);
+  }
+});
+
+test("several favorites are ONE charged search: one call with the list, the rows from the server's one answer, each jurisdiction's count or error said quietly", async () => {
+  const NJ_ROWS = [{ id: "j1", case_name: "Brill v. Guardian Life", citation: "142 N.J. 520", court: "Supreme Court of New Jersey", year: "1995" },
+    { id: "both", case_name: "Shared v. Decision", citation: "1 A.3d 1", court: "Supreme Court of New Jersey", year: "2010" }];
+  const NY_ROWS = [{ id: "n1", case_name: "Alvarez v. Prospect Hosp.", citation: "68 N.Y.2d 320", court: "Court of Appeals of New York", year: "1986" }];
+  const answers = [];
+  const t = mount({ prefs: { opinion_jurisdictions: ["NJ", "NY", "federal", "FL"], statute_jurisdictions: ["NJ", "NY"] }, routes: {
+    "search-opinions": (b) => {
+      const a = { ok: true, result: { count: 36, shown: 3, capped: false,
+        results: [Object.assign({ jurisdiction: "NJ" }, NJ_ROWS[0]), Object.assign({ jurisdiction: "NY" }, NY_ROWS[0]), Object.assign({ jurisdiction: "NJ" }, NJ_ROWS[1])],
+        jurisdictions: [{ jurisdiction: "NJ", count: 2, shown: 2 }, { jurisdiction: "NY", count: 34, shown: 1 }, { jurisdiction: "federal", count: 0, shown: 0 },
+          { jurisdiction: "FL", error: "That jurisdiction is not in the library." }] }, charged_usd: 0.125, charged_tokens: 0.0025, balance_tokens: 9 };
+      answers.push(a);
+      return a;
+    },
+    "search-statutes": (b) => ({ ok: true, result: { count: 2, shown: 2, capped: false,
+      results: [{ jurisdiction: "NJ", citation: "N.J.S.A. 2A:15-5.1", heading: "Comparative negligence", key: "nj/2A:15-5.1", type: "statute" },
+        { jurisdiction: "NY", citation: "CPLR 1411", heading: "Damages recoverable when contributory negligence", key: "ny/cplr/1411", type: "statute" }],
+      jurisdictions: [{ jurisdiction: "NJ", count: 1, shown: 1, searched: "New Jersey" }, { jurisdiction: "NY", count: 1, shown: 1, searched: "New York" }],
+      not_searched: ["TX"] }, charged_usd: 0.125, charged_tokens: 0.0025 }) } });
+  t.w.OJViewers.showOpinions();
+  await settle();
+  assert.match(t.$(".ojv-jval").textContent, /Favorites \(NJ, NY, federal, FL\)/);
+  assert.ok(!/charged/i.test(t.$(".ojv-fbox").textContent), "no note about several charges");
+  // the filters go with the one call; the server keeps a circuit to the federal courts
+  t.$(".ojv-ftog").click();
+  t.$('.ojv-checks input[data-v="appellate"]').click();
+  t.$('.ojv-checks input[data-v="2"]').click();
+  await t.search("summary judgment");
+  assert.equal(t.of("search-opinions").length, 1, "four favorites, one call");
+  assert.deepEqual(t.of("search-opinions")[0].body, { query: "summary judgment", level: "appellate", circuit: "2", jurisdictions: ["NJ", "NY", "federal", "FL"] });
+  assert.ok(!("jurisdiction" in t.of("search-opinions")[0].body));
+  // the rows are the server's one list, in its order
+  assert.deepEqual(t.$$(".ojv-list .ojv-row .ojv-row-name").map((r) => r.textContent), ["Brill v. Guardian Life", "Alvarez v. Prospect Hosp.", "Shared v. Decision"]);
+  assert.equal(t.$(".ojv-count").textContent, "36 decisions, first 3 shown.");
+  // each jurisdiction's count, and the charge, once; the one that gave no answer in a quiet line of its own
+  assert.equal(t.$(".ojv-where").textContent, "Searched New Jersey (2), New York (34) and Federal (0). Charged 0.0025 token.");
+  assert.deepEqual(t.$$(".ojv-jsaid").map((n) => [n.textContent, n.classList.contains("muted")]), [["Florida: That jurisdiction is not in the library.", true]]);
+  assert.equal(t.$(".ojv-msg").textContent, "", "an error for one jurisdiction is not a refusal of the search");
+  assert.equal((t.$("#ojv-opinions").textContent.match(/Charged/g) || []).length, 1, "one charge is said");
+  // a row opens as any other
+  t.$$(".ojv-list .ojv-row")[1].click();
+  await settle();
+  assert.deepEqual(t.of("read-opinion")[0].body, { id: "n1" });
+
+  // statutes and rules the same way, with the kind of law; each row says which jurisdiction it is of
+  t.w.OJViewers.showStatutes();
+  await settle();
+  t.$('.ojv-type button[data-v="statute"]').click();
+  await t.search("comparative negligence");
+  assert.deepEqual(t.of("search-statutes").map((c) => c.body), [{ query: "comparative negligence", type: "statute", jurisdictions: ["NJ", "NY"] }]);
+  assert.deepEqual(t.$$(".ojv-results .ojv-row .ojv-row-meta").map((r) => r.textContent), ["Statute \u00b7 New Jersey", "Statute \u00b7 New York"]);
+  assert.equal(t.$("#ojv-statutes .ojv-where").textContent, "Searched New Jersey (1) and New York (1). Charged 0.0025 token.");
+  assert.deepEqual(t.$$("#ojv-statutes .ojv-jsaid").map((n) => n.textContent), ["Not searched this time: Texas."]);
+  // a citation typed still goes to its own jurisdiction alone, as one search
+  await t.search("CPLR 3212");
+  assert.deepEqual(t.of("search-statutes")[1].body, { query: "CPLR 3212", type: "statute", jurisdiction: "NY" });
+});
+
+test("at most twelve favorites go in one search, and a refused search is one call with nothing listed", async () => {
+  const many = ["NJ", "NY", "federal", "FL", "TX", "CA", "PA", "OH", "IL", "MA", "CT", "DE", "MD", "VA"];
+  const t = mount({ prefs: { opinion_jurisdictions: many }, routes: { "search-opinions": (b) => several(b, (j) => (j === "NJ" ? [ROWS[0]] : [])) } });
+  t.w.OJViewers.showOpinions();
+  await settle();
+  await t.search("twombly");
+  assert.equal(t.of("search-opinions").length, 1);
+  assert.deepEqual(t.of("search-opinions")[0].body.jurisdictions, many.slice(0, 12));
+  assert.match(t.$(".ojv-where").textContent, /^Searched New Jersey \(1\), New York \(0\), .* and Delaware \(0\)\. Only the first 12 favorites are searched at once\. Charged 0\.0025 token\.$/);
+  assert.equal(t.$$(".ojv-list .ojv-row").length, 1);
+
+  // refused for the balance: one call, the refusal with its Buy tokens where the results would be
+  const r = mount({ prefs: { opinion_jurisdictions: ["NJ", "NY", "FL"] }, routes: { "search-opinions": () => { throw refused("balance", "Your balance is used up. Buy tokens to go on."); } } });
+  r.w.OJViewers.showOpinions();
+  await settle();
+  await r.search("twombly");
+  assert.equal(r.of("search-opinions").length, 1, "not one call for each favorite");
+  assert.equal(r.$(".ojv-msg .refused").getAttribute("data-code"), "balance");
+  assert.equal(r.$$(".ojv-list .ojv-row").length, 0);
+  assert.equal(r.$(".ojv-go").disabled, false, "the person can search again");
+  // the library answered for none of them (the server charges nothing and says why)
+  r.routes["search-opinions"] = () => { throw refused("input", "The library did not answer. Try again in a minute."); };
+  await r.search("twombly");
+  assert.match(r.$(".ojv-msg").textContent, /The library did not answer/);
+  // an answer in the old shape (no list of jurisdictions) still reads
+  const o = mount({ prefs: { opinion_jurisdictions: ["NJ", "NY"] } });
+  o.w.OJViewers.showOpinions();
+  await settle();
+  await o.search("twombly");
+  assert.equal(o.$$(".ojv-list .ojv-row").length, 2);
+  assert.equal(o.$(".ojv-where").textContent, "Searched New Jersey and New York. Charged 0.0025 token.");
 });
 
 test("find in text and the text size, which is remembered", async () => {

@@ -9,8 +9,9 @@
  * portal/authority-text.js; the spans of lib/authority-spans.js; the subsection a selection lies in of
  * statute-viewer.js (outlinePaths, quoteCiteForRange); the selection menu of lib/analysis-ask-ai.js.
  *
- * A search is charged, so it runs only on Enter or the Search button. Opening a decision or a section, the tree and
- * the citing list are free and keep working when a search is refused.
+ * A search is charged, so it runs only on Enter or the Search button: one search is one call and one charge, in one
+ * jurisdiction or in several favorites at once. Opening a decision or a section, the tree and the citing list are
+ * free and keep working when a search is refused.
  */
 (function () {
   "use strict";
@@ -18,7 +19,8 @@
   if (win.OJViewers) return;
 
   var OP = "opinions", ST = "statutes";
-  var HIST_MAX = 50, DOCS_MAX = 12, FAN = 6, SEEK_PARTS = 60;
+  var HIST_MAX = 50, DOCS_MAX = 12, SEEK_PARTS = 60;
+  var FAN = 12;   // the favorites one search looks in at most (the server's own limit for one search)
   // what Brief ready hands the selection menu as its request: tells the two actions apart in aiCall, never sent anywhere
   var READY = "[[oj:brief-ready]]";
 
@@ -144,8 +146,8 @@
     if (S.jsel === null) return favs[kind].length ? "Favorites (" + favs[kind].join(", ") + ")" : ALL_WORDS[kind];
     return S.jsel ? jurName(S.jsel) : ALL_WORDS[kind];
   }
-  // Where one search looks: the state a typed citation names (statutes), else what is picked, else the favorites.
-  // The server takes one jurisdiction a search, so each favorite is a search of its own, at most FAN of them.
+  // Where one search looks: the state a typed citation names (statutes), else what is picked, else the favorites
+  // (all of them in the one search, at most FAN).
   function whereFor(kind, S, q) {
     if (kind === "statute") {
       var kinds = null;
@@ -155,10 +157,32 @@
     if (S.jsel === null) return favs[kind].length ? { list: favs[kind].slice(0, FAN), cut: favs[kind].length > FAN } : { list: [""] };
     return { list: [S.jsel] };
   }
+  var CUT_WORDS = " Only the first " + FAN + " favorites are searched at once.";
   function whereWords(w) {
     var names = w.list.filter(Boolean).map(jurName);
     if (!names.length) return "";
-    return "Searched " + listWords(names) + (w.typed ? ", the citation's jurisdiction" : "") + "." + (w.cut ? " Only the first " + FAN + " favorites are searched at once." : "");
+    return "Searched " + listWords(names) + (w.typed ? ", the citation's jurisdiction" : "") + "." + (w.cut ? CUT_WORDS : "");
+  }
+  // a jurisdiction as the server names it, in the pane's words
+  function placeName(v) { var c = jurOf(v); return c ? jurName(c) : trim(v); }
+  // one of a search's jurisdictions: the pane's name for it, else the library's own name for where it looked
+  function perName(x) { return jurOf(x.jurisdiction) ? placeName(x.jurisdiction) : trim(x.searched) || trim(x.jurisdiction); }
+  // One search over several jurisdictions, as the server says it went (result.jurisdictions, result.not_searched):
+  // the line under the count, with how many each jurisdiction has, and a quiet line for each that gave no answer.
+  function severalWords(per, w) {
+    var got = per.filter(function (x) { return !trim(x.error); }).map(function (x) {
+      return perName(x) + " (" + (Number(x.count) || 0).toLocaleString("en-US") + ")";
+    });
+    return (got.length ? "Searched " + listWords(got) + "." : "") + (w.cut ? CUT_WORDS : "");
+  }
+  function severalNotes(per, late) {
+    var out = per.filter(function (x) { return trim(x.error); }).map(function (x) { return perName(x) + ": " + trim(x.error); });
+    var left = (Array.isArray(late) ? late : []).map(placeName).filter(Boolean);
+    if (left.length) out.push("Not searched this time: " + listWords(left) + ".");
+    return out;
+  }
+  function drawNotes(box, res) {
+    (res.notes || []).forEach(function (n) { box.appendChild(el("div", "muted ojv-where ojv-jsaid", n)); });
   }
   // The jurisdiction's button and, opened, its list: each row a star (a favorite or not) and the name (search there).
   function drawPicker(host, kind, S, changed) {
@@ -169,7 +193,6 @@
     b.appendChild(el("span", "ojv-jlab", "Jurisdiction: "));
     b.appendChild(el("span", "ojv-jval", pickLabel(kind, S)));
     host.appendChild(b);
-    if (favs[kind].length > 1 && S.jsel === null) host.appendChild(el("div", "muted ojv-jnote", "One search for each favorite" + (favs[kind].length > FAN ? ", the first " + FAN + " of them" : "") + ": " + Math.min(favs[kind].length, FAN) + " searches are charged."));
     if (!S.jopen) return;
     var box = el("div", "ojv-jlist"), find = el("input", "input ojv-jfind"), opts = el("div", "ojv-jopts");
     find.type = "text"; find.placeholder = "Find a state"; find.setAttribute("aria-label", "Find a state"); find.value = S.jfind || "";
@@ -762,34 +785,33 @@
     if (trim(op.court)) a.court = trim(op.court);
     return a;
   }
-  // One search for each jurisdiction asked, one after the other: a refusal stops the rest.
+  // One search is ONE call and one charge, whatever the number of jurisdictions: one jurisdiction (or none) goes as
+  // it always did; several favorites go as one list, and the server looks in each and gives one list back, each row
+  // naming its jurisdiction, with how many each one has or why one gave no answer.
   function runSearch(S, kind, route, argsFor, keyOf, done) {
     var q = trim(S.q);
     if (S.busy) return;
     if (!q) { S.msg = { text: kind === "opinion" ? "Enter a citation or a case name." : "Enter a citation or some words of the heading.", bad: true }; done(null); return; }
-    var where = whereFor(kind, S, q), rows = [], seen = {}, count = 0, charged = 0, said = "", failed = null, i = 0;
+    var where = whereFor(kind, S, q), several = where.list.length > 1, res = null, failed = null;
+    var body = several ? Object.assign(argsFor(q, ""), { jurisdictions: where.list.slice() }) : argsFor(q, where.list[0]);
     S.busy = true; S.msg = { text: "Searching..." }; done(null);
-    var next = function () {
-      if (i >= where.list.length) return null;
-      return call(route, argsFor(q, where.list[i++])).then(function (r) {
-        var got = resultOf(r), list = Array.isArray(got.results) ? got.results : [];
-        list.forEach(function (x) {
-          if (!x || typeof x !== "object") return;
-          var k = keyOf(x);
-          if (k && seen[k]) return;
-          seen[k] = 1; rows.push(x);
-        });
-        count += Math.max(Number(got.count) || 0, list.length);
-        charged += Number(r && r.charged_tokens) || 0;
-        if (kind === "statute" && where.list.length === 1 && !where.list[0] && trim(got.jurisdiction)) said = "Searched " + (jurName(jurOf(got.jurisdiction)) || trim(got.jurisdiction)) + ".";
-        return next();
+    call(route, body).then(function (r) {
+      var got = resultOf(r), list = Array.isArray(got.results) ? got.results : [], rows = [], seen = {}, said = "";
+      list.forEach(function (x) {
+        if (!x || typeof x !== "object") return;
+        var k = keyOf(x);
+        if (k && seen[k]) return;
+        seen[k] = 1; rows.push(x);
       });
-    };
-    Promise.resolve().then(next).then(null, function (e) { failed = e || new Error("The search did not answer."); }).then(function () {
+      var per = several && Array.isArray(got.jurisdictions) ? got.jurisdictions.filter(function (x) { return x && typeof x === "object" && trim(x.jurisdiction); }) : null;
+      if (!several && kind === "statute" && !where.list[0] && trim(got.jurisdiction)) said = "Searched " + placeName(got.jurisdiction) + ".";
+      res = { q: q, rows: rows, count: Math.max(Number(got.count) || 0, rows.length), several: several,
+              words: [said || (per ? severalWords(per, where) : whereWords(where)), tokens(r && r.charged_tokens)].filter(Boolean).join(" "),
+              notes: per ? severalNotes(per, got.not_searched) : [] };
+    }).then(null, function (e) { failed = e || new Error("The search did not answer."); }).then(function () {
       S.busy = false;
-      var res = failed && !rows.length ? null : { q: q, rows: rows, count: Math.max(count, rows.length), words: [said || whereWords(where), tokens(charged)].filter(Boolean).join(" ") };
       S.msg = failed ? { html: refusal(failed) } : null;
-      done(res, failed);
+      done(failed ? null : res, failed);
     });
   }
   function opSearch() {
@@ -923,6 +945,7 @@
     var n = op.res.rows.length, c = op.res.count;
     box.appendChild(el("div", "ojv-count", n ? plural(c, "decision") + (c > n ? ", first " + n + " shown." : ".") : "No decision matches."));
     if (op.res.words) box.appendChild(el("div", "muted ojv-where", op.res.words));
+    drawNotes(box, op.res);
     var list = el("div", "ojv-list");
     op.res.rows.forEach(function (x) { list.appendChild(opRow(x)); });
     box.appendChild(list);
@@ -1078,12 +1101,12 @@
     box.appendChild(list);
   }
 
-  // ── the decisions citing the one shown (citing.js draws the list; the route may not be there yet) ──
+  // ── the decisions citing the one shown: the server's citing list (free), drawn by citing.js ──
   var KIT = {   // the two things citing.js asks of the portal's kit
     seg: function (g, onPick) { g.addEventListener("click", function (ev) { var b = ev.target.closest("button"); if (b && !b.disabled) onPick(b.getAttribute("data-v")); }); },
     pressed: function (g, v) { var bs = g.querySelectorAll("button"); for (var i = 0; i < bs.length; i++) bs[i].setAttribute("aria-pressed", String(bs[i].getAttribute("data-v") === String(v))); },
   };
-  var NO_CITING = "The citing decisions list is not available yet.";
+  var NO_CITING = "The citing decisions could not be listed. Try again.";
   function openCiting(d) {
     if (d.citing) { opGo({ v: "citing", key: d.key }); return; }
     if (d.citingBusy) return;
@@ -1093,11 +1116,14 @@
     call("citing", trim(sc.id) ? { id: trim(sc.id) } : { citation: trim(sc.citation) || d.ask.citation || "" }).then(function (r) {
       var got = resultOf(r);
       d.citingBusy = false;
-      if (!win.OJCiting || !Array.isArray(got.results)) { say(NO_CITING); return; }
       if (got.found === false) { say("This case is not in the library."); return; }
+      if (!win.OJCiting || !Array.isArray(got.results)) { say(NO_CITING); return; }
       d.citing = got; say("");
       if (op.view.v === "opinion" && op.view.key === d.key) opGo({ v: "citing", key: d.key });
-    }, function () { d.citingBusy = false; say(NO_CITING); });   // the decision stays as it is
+    }, function (e) {   // refused or not reached: the server's own words under the links, and the decision stays as it is
+      d.citingBusy = false;
+      say((e && e.message) || NO_CITING);
+    });
   }
   function drawCiting(box, d) {
     var bar = el("div", "ojv-bar");
@@ -1392,6 +1418,7 @@
     head.setAttribute("aria-expanded", String(st.resOpen));
     box.appendChild(head);
     if (st.res.words) box.appendChild(el("div", "muted ojv-where", st.res.words));
+    drawNotes(box, st.res);
     if (!st.resOpen) return;
     var list = el("div", "ojv-list");
     st.res.rows.forEach(function (x) {
@@ -1401,7 +1428,8 @@
       if (x.in_force === false) top.appendChild(el("span", "ojv-nf", "Not in force"));
       row.appendChild(top);
       if (trim(x.heading)) row.appendChild(el("div", "ojv-row-cite", trim(x.heading)));
-      row.appendChild(el("div", "ojv-row-meta", LAW_KIND[x.type] || LAW_KIND.other));
+      // found by one search over several jurisdictions: the row says which one it is of
+      row.appendChild(el("div", "ojv-row-meta", [LAW_KIND[x.type] || LAW_KIND.other, st.res.several ? placeName(x.jurisdiction) : ""].filter(Boolean).join(" \u00b7 ")));
       var go2 = function () { st.resOpen = false; api.openSection({ key: x.key, citation: x.citation }); drawStTop(); };
       row.addEventListener("click", go2);
       row.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go2(); } });

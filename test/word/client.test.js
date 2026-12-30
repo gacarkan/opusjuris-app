@@ -193,6 +193,45 @@ test("sign out forgets the tokens and says so", () => {
   p.close();
 });
 
+test("sign out ends the sign-in on the server: told by the tokens alone, before they are forgotten here", async () => {
+  const p = client();
+  const order = [];
+  const real = p.win.fetch;
+  p.win.fetch = (url, init) => { if (/\/signout$/.test(String(url))) order.push("server told, tokens " + (p.win.localStorage.getItem("ojw.tokens") ? "still held" : "gone")); return real(url, init); };
+  p.win.OJ.on("signout", () => order.push("signed out here"));
+  await p.win.OJ.signOut();
+  assert.deepStrictEqual(order, ["server told, tokens still held", "signed out here"]);
+  const calls = p.server.calls.filter((c) => c.path === "/api/addin/signout");
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(calls[0].auth, "Bearer oj_mcpu_a1", "the access token names the sign-in");
+  assert.deepStrictEqual(calls[0].body, { refresh_token: "oj_mcpr_r1" }, "the refresh token too, and no machine id");
+  assert.strictEqual(p.server.ended, 1, "the server ended it");
+  assert.strictEqual(p.server.count("/oauth/token"), 0, "nothing is renewed to sign out");
+  assert.strictEqual(p.win.OJ.signedIn(), false);
+  // signed out already: the server is not asked again
+  await p.win.OJ.signOut();
+  assert.strictEqual(p.server.calls.filter((c) => c.path === "/api/addin/signout").length, 1);
+  p.close();
+});
+
+test("sign out goes through whatever the server answers, or when it is not reached", async () => {
+  for (const how of ["down", "refuses", "throws"]) {
+    const p = client();
+    if (how === "down") p.server.down = true;
+    if (how === "refuses") p.server.routes["/api/addin/signout"] = () => ({ status: 500, json: undefined });
+    if (how === "throws") p.win.fetch = () => { throw new Error("no fetch here"); };
+    let out = null, refused = 0;
+    p.win.OJ.on("signout", (w) => { out = w; });
+    p.win.OJ.on("refusal", () => { refused++; });
+    await p.win.OJ.signOut();               // never rejects
+    assert.strictEqual(out.reason, "asked", how);
+    assert.strictEqual(p.win.localStorage.getItem("ojw.tokens"), null, how);
+    assert.strictEqual(p.win.OJ.signedIn(), false, how);
+    assert.strictEqual(refused, 0, how + ": nothing is said about it");
+    p.close();
+  }
+});
+
 test("the balance line is dollars and tokens together", async () => {
   const p = client();
   const OJ = p.win.OJ;
@@ -302,5 +341,118 @@ test("favorites are kept with the account", async () => {
   await OJ.prefs.put({ opinion_jurisdictions: ["NJ", "NY"] });
   assert.deepStrictEqual(p.server.lastTo("/preferences/put").body.favorites, { opinion_jurisdictions: ["NJ", "NY"] });
   assert.deepStrictEqual(JSON.parse(JSON.stringify(await OJ.prefs.get())).opinion_jurisdictions, ["NJ", "NY"]);
+  p.close();
+});
+
+// ── an answer lost on the way: the server keeps a finished answer some minutes and gives it again, marked
+// `again`, with no second charge (word_addin_ai.ai_result) ──
+const DONE = { ok: true, status: "done", result: { text: "The answer." }, cost: { tokens: "0.0084", usd: "0.42" }, balance: { tokens: 6.2396, usd: 311.98, low: false, out: false } };
+
+test("AI: an answer lost on the way is asked for again, arrives once, and its cost is said once", async () => {
+  // the three ways an answer is lost: the connection drops, the reply is cut short, a gateway answers for the server
+  const ways = {
+    "the connection dropped": (p) => { p.server.down = true; setTimeout(() => { p.server.down = false; }, 12); return null; },
+    "the reply was cut short": () => ({ status: 200, json: undefined }),
+    "a gateway answered": () => ({ status: 502, json: undefined }),
+    "a gateway's own page": () => ({ status: 504, json: { message: "Gateway Timeout" } }),
+  };
+  for (const [name, lose] of Object.entries(ways)) {
+    const p = client();
+    const OJ = p.win.OJ;
+    let asked = 0, handed = false;
+    p.server.routes["/api/addin/ai/start"] = () => ({ status: 200, json: { ok: true, job: "job-lost" } });
+    p.server.routes["/api/addin/ai/result"] = () => {
+      asked++;
+      if (asked === 1) return { status: 200, json: { ok: true, status: "working" } };
+      // the server finished and handed the answer over, and it did not arrive
+      if (!handed) { handed = true; const lost = lose(p); if (lost) return lost; }
+      if (p.server.down) return { status: 200, json: undefined };
+      return { status: 200, json: Object.assign({ again: true }, DONE) };
+    };
+    const costs = [], refusals = [], seen = [];
+    OJ.on("cost", (c) => costs.push(c));
+    OJ.on("working", (w) => seen.push(w.on));
+    const got = await OJ.ai("ask", { selection: "x", instruction: "y" });
+    assert.strictEqual(got.result.text, "The answer.", name);
+    assert.strictEqual(got.again, true, name + ": it is the answer given before");
+    assert.strictEqual(p.server.count("/ai/start"), 1, name + ": the work is not started again, so nothing is charged again");
+    assert.ok(p.server.count("/ai/result") >= 3, name + ": the same job is asked for again");
+    assert.ok(p.server.calls.filter((c) => c.path.endsWith("/ai/result")).every((c) => c.body.job === "job-lost"), name);
+    assert.strictEqual(costs.length, 1, name + ": one cost line");
+    assert.strictEqual(OJ.money(costs[0].cost.usd, costs[0].cost.tokens), "$0.42 (0.0084 tokens)");
+    assert.strictEqual(OJ.balanceText(), "$311.98 (6.2396 tokens)", name);
+    assert.deepStrictEqual(seen, [true, false], name + ": the person saw it working throughout, and no error");
+    assert.strictEqual(OJ.signedIn(), true, name);
+    p.close();
+  }
+});
+
+test("AI: the cost of one job is never said twice, however often its answer arrives", async () => {
+  const p = client();
+  const OJ = p.win.OJ;
+  p.server.routes["/api/addin/ai/start"] = () => ({ status: 200, json: { ok: true, job: "job-same" } });
+  p.server.routes["/api/addin/ai/result"] = () => ({ status: 200, json: Object.assign({ again: true }, DONE) });
+  const costs = [];
+  OJ.on("cost", (c) => costs.push(c));
+  const a = await OJ.ai("ask", { selection: "x" }), b = await OJ.ai("ask", { selection: "x" });   // the server names the same job twice
+  assert.strictEqual(a.result.text, "The answer.");
+  assert.strictEqual(b.cost.usd, "0.42", "the answer still carries what it cost");
+  assert.strictEqual(costs.length, 1);
+  // another job is another cost
+  p.server.routes["/api/addin/ai/start"] = () => ({ status: 200, json: { ok: true, job: "job-next" } });
+  await OJ.ai("ask", { selection: "x" });
+  assert.strictEqual(costs.length, 2);
+  p.close();
+});
+
+test("AI: an answer that stays lost is asked for a few times, further apart, and then the person is told", async () => {
+  const p = client({ config: { retryMs: [10, 20, 40] } });
+  const OJ = p.win.OJ;
+  const at = [];
+  p.server.routes["/api/addin/ai/start"] = () => ({ status: 200, json: { ok: true, job: "job-gone" } });
+  p.server.routes["/api/addin/ai/result"] = () => { at.push(Date.now()); return { status: 502, json: undefined }; };
+  const seen = [], costs = [];
+  OJ.on("working", (w) => seen.push(w.on));
+  OJ.on("cost", (c) => costs.push(c));
+  await assert.rejects(OJ.ai("proofread", { text: "x" }), (e) => e.code === "offline" && e.message === OJ.WORDS.lost);
+  assert.match(OJ.WORDS.lost, /did not reach this computer.*If the work finished, it was charged\./);
+  assert.strictEqual(at.length, 4, "asked once, then three times more");
+  assert.ok(at[1] - at[0] >= 8 && at[2] - at[1] >= 16 && at[3] - at[2] >= 32, "further apart each time: " + at.map((t) => t - at[0]).join(", "));
+  assert.strictEqual(p.server.count("/ai/start"), 1);
+  assert.deepStrictEqual(seen, [true, false]);
+  assert.strictEqual(costs.length, 0);
+  // the real waits are seconds, not the tests' milliseconds
+  const src = h.read("oj-client.js");
+  assert.match(src, /retryMs: \[1500, 3000, 6000, 10000\]/);
+  p.close();
+});
+
+test("AI: the server's own no is not asked again; a result no longer kept says so; Stop waiting ends the retries", async () => {
+  let p = client();
+  let OJ = p.win.OJ;
+  p.server.routes["/api/addin/ai/start"] = () => ({ status: 200, json: { ok: true, job: "job-no" } });
+  p.server.routes["/api/addin/ai/result"] = () => ({ status: 403, json: { ok: false, error: "This account does not have the Word add-in.", code: "product" } });
+  await assert.rejects(OJ.ai("ask", { selection: "x" }), (e) => e.code === "refused");
+  assert.strictEqual(p.server.count("/ai/result"), 1, "a refusal is the server's word: asked once");
+  // kept ten minutes after it is first given; after that 404 "gone"
+  p.server.routes["/api/addin/ai/result"] = () => ({ status: 404, json: { ok: false, error: "No answer is waiting under that job. An answer is kept only a short time after it is given.", code: "gone" } });
+  const n = p.server.count("/ai/result");
+  await assert.rejects(OJ.ai("ask", { selection: "x" }), (e) => e.code === "failed" && /No answer is waiting/.test(e.message));
+  assert.strictEqual(p.server.count("/ai/result"), n + 1);
+  p.close();
+  // the person stops waiting while the answer is being asked for again
+  p = client({ config: { retryMs: [200, 200, 200] } });
+  OJ = p.win.OJ;
+  p.server.routes["/api/addin/ai/start"] = () => ({ status: 200, json: { ok: true, job: "job-stop" } });
+  p.server.routes["/api/addin/ai/result"] = () => ({ status: 200, json: undefined });
+  let stop = null;
+  OJ.on("working", (w) => { if (w.on) stop = w.stop; });
+  const waiting = OJ.ai("ask", { selection: "x" });
+  await h.until(() => p.server.count("/ai/result") === 1);
+  await h.tick(10);
+  stop();
+  await assert.rejects(waiting, (e) => e.code === "stopped");
+  await h.tick(40);
+  assert.strictEqual(p.server.count("/ai/result"), 1);
   p.close();
 });

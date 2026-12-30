@@ -56,6 +56,13 @@ function fakeServer(over) {
       return json(200, { access_token: s.access, token_type: "Bearer", expires_in: 3600, refresh_token: s.refresh, scope: "mcp" });
     }
     if (pathname.indexOf("/api/addin/") !== 0) return json(404, {});
+    // Sign out (word_addin_routes.signout): named by the bearer token, the refresh token or both; no machine is asked
+    // for. The sign-in ends: neither token works after. A token not known ends nothing and is told nothing more.
+    if (pathname === "/api/addin/signout") {
+      const ended = auth === "Bearer " + s.access || body.refresh_token === s.refresh;
+      if (ended) { s.ended = (s.ended || 0) + 1; s.access = "oj_mcpu_ended"; s.refresh = "oj_mcpr_ended"; }
+      return json(200, { ok: true, ended });
+    }
     if (auth !== "Bearer " + s.access || s.expireAccess) { if (s.expireAccess) s.expireAccess = false, s.access = "oj_mcpu_gone"; return json(401, { ok: false, error: "Sign in again." }); }
     const route = pathname.slice("/api/addin/".length);
     const mine = () => s.machines.map((m) => ({ machine: m.machine, name: m.name || "", platform: m.platform || "", first_used: "2026-12-01T10:00:00", last_used: "2026-12-29T10:00:00" }));
@@ -70,8 +77,9 @@ function fakeServer(over) {
     if (route === "machine/remove") { s.machines = s.machines.filter((m) => m.machine !== body.remove); return json(200, { ok: true, machines: mine(), machine_limit: 2 }); }
     if (route === "whoami") return json(200, { ok: true, email: s.email, name: "Pat Example", products: ["word"], may_use: !(s.wallet && s.wallet.out), why_not: s.wallet && s.wallet.out ? "Your balance is used up. Buy tokens on your Opus Juris account page to go on." : "",
       wallet: s.wallet, low: !!(s.wallet && s.wallet.low), machines: mine(), machine_limit: 2, this_machine: true, sharing: null,
-      prices: { validate: { tokens: 0.01, usd: 0.5 }, search_opinions: { tokens: 0.0025, usd: 0.125 }, search_statutes: { tokens: 0.0025, usd: 0.125 }, read_opinion: { tokens: 0, usd: 0 } },
-      spending: { limit_usd: 200, limit_tokens: 4, spent_usd: 1.5, spent_tokens: 0.03, period: "day" }, favorites: s.favorites, buying_open: true, token_usd: 50 });
+      low_under_usd: 25, prices: { validate: { tokens: 0.01, usd: 0.5 }, search_opinions: { tokens: 0.0025, usd: 0.125 }, search_statutes: { tokens: 0.0025, usd: 0.125 }, read_opinion: { tokens: 0, usd: 0 }, citing: { tokens: 0, usd: 0 } },
+      spending: { limit_usd: 200, limit_tokens: 4, spent_usd: 1.5, spent_tokens: 0.03, period: "day" }, favorites: s.favorites, buying_open: true, token_usd: 50,
+      first_purchase_usd: 400, purchase_step_usd: 100, mcp_signed_up: false, first_purchase: false, terms_version: "", terms_accepted: true });
     if (route === "preferences/get") return json(200, { ok: true, favorites: s.favorites });
     if (route === "preferences/put") { Object.assign(s.favorites, body.favorites || {}); return json(200, { ok: true, favorites: s.favorites }); }
     if (route === "analysis/get") { const a = s.analyses[body.file]; return json(200, a ? { ok: true, found: true, analysis: a, saved: "2026-12-29T10:00:00" } : { ok: true, found: false }); }
@@ -156,7 +164,7 @@ function open(opts) {
     { url: SITE + "/word/taskpane.html" + (opts.search || ""), runScripts: "outside-only", pretendToBeVisual: true });
   const win = dom.window;
   Object.defineProperty(win, "crypto", { value: nodeCrypto.webcrypto, configurable: true });
-  win.OJ_CONFIG = Object.assign({ pollMs: 5, pollMaxMs: 5, recheckMs: 0 }, opts.config || {});
+  win.OJ_CONFIG = Object.assign({ pollMs: 5, pollMaxMs: 5, recheckMs: 0, retryMs: [5, 5, 5, 5] }, opts.config || {});
   win.fetch = async function (url, init) {
     const u = new URL(String(url));
     if (u.origin !== API) { server.calls.push({ path: String(url), foreign: true }); throw new Error("a call to another address: " + url); }

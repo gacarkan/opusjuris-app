@@ -1,13 +1,19 @@
 "use strict";
-// The back end with Opus Juris Word ON, stubbed: /api/addin/... answering in the shapes word_addin_routes.py
-// answers in (whoami, usage, buy, buy/done, download, machine/remove, share/invite | remove | accept, join), plus
-// the one question the pages ask first, /api/addin/about. The members' own routes answer as they do today.
+// The back end with Opus Juris Word ON, stubbed: /api/addin/... answering as the server answers. Every answer here
+// is written from the server's own code, key for key and in the order it refuses (the function is named beside
+// each): word_addin_routes.py for the routes, word_addin.py for what they state. word-stub.test.js reads those two
+// files when they are beside this project and fails when an answer here has a key the server does not give, or
+// lacks one it does, so this file cannot drift from them unseen.
+// The members' own routes answer as they do today, but for the three the server refuses a Word-only person.
 const { mcpServer, overview, TERMS_VERSION } = require("./harness.js");
 
 const M1 = "machine-aaaaaaaaaaaaaaaa", M2 = "machine-bbbbbbbbbbbbbbbb";
+// word_call_prices, as wa.prices_shown() gives it: each kind in tokens and dollars
 const PRICES = { validate: { tokens: 0.01, usd: 0.5 }, search_opinions: { tokens: 0.0025, usd: 0.125 }, search_statutes: { tokens: 0.0025, usd: 0.125 },
-  read_opinion: { tokens: 0, usd: 0 }, read_section: { tokens: 0, usd: 0 }, tree: { tokens: 0, usd: 0 }, quotations: { tokens: 0, usd: 0 }, toa: { tokens: 0, usd: 0 },
-  shortform: { tokens: 0, usd: 0 }, format: { tokens: 0, usd: 0 } };
+  read_opinion: { tokens: 0, usd: 0 }, read_section: { tokens: 0, usd: 0 }, citing: { tokens: 0, usd: 0 }, tree: { tokens: 0, usd: 0 }, quotations: { tokens: 0, usd: 0 },
+  toa: { tokens: 0, usd: 0 }, shortform: { tokens: 0, usd: 0 }, format: { tokens: 0, usd: 0 } };
+// word_addin.py's numbers
+const TOKEN_USD = 50, FIRST_MIN_USD = 400, STEP_USD = 100, MAX_USD = 10000, MACHINES = 2, INVITE_DAYS = 14, LOW_USD = 25, CAP_USD = 200;
 // The server's own words for each refusal (word_addin.py, word_addin_routes.py), as the pages must show them.
 const WORDS = {
   PAY_OFF: "Buying tokens is not open yet.",
@@ -26,8 +32,12 @@ const WORDS = {
   DOWNLOAD_NONE: "The installer is not ready yet.",
   NO_PRODUCT: "This account does not have the Word add-in. Sign up for it on the Opus Juris accounts site.",
   NO_WALLET: "You have no balance yet. Buy tokens on your Opus Juris account page to start.",
+  BUY_TOKENS_SHARED: "The balance you draw on is used up. Ask Holly Holder to buy tokens.",
   JOIN_CLOSED: "Sign-up for the Word add-in is not open yet.",
   JOIN_TERMS: "Read and accept the Word add-in agreement to sign up.",
+  TERMS_NEEDED: "Read and accept the Opus Juris Word Terms to go on.",
+  TERMS_CLOSED: "Sign-up for the Word add-in is not open yet.",
+  MCP_NOT_JOINED: "This account is for Opus Juris Word only. To start the MCP membership, sign up for it on the Join page first.",
   THROTTLED: "Too many attempts. Wait ten minutes and try again.",
   NOT_PAID: "That payment has not gone through.",
   NOT_YOURS: "That payment belongs to another account.",
@@ -45,35 +55,95 @@ const HOLLY = () => ({
   invitations: [],
   mine: [{ machine: M1, kind: "validate", calls: 4, used_usd: 2, used_tokens: 0.04 }, { machine: M1, kind: "search_opinions", calls: 2, used_usd: 0.25, used_tokens: 0.005 },
     { machine: M2, kind: "validate", calls: 1, used_usd: 0.5, used_tokens: 0.01 }, { machine: M2, kind: "analyze", calls: 1, used_usd: 84.85, used_tokens: 1.697 }],
-  spent: 12.5, download: "https://downloads.zztest.test/OpusJurisWord-Setup.exe", purchases: 1,
+  // what each other person drew, computer by computer (wa.usage_computers), by member id
+  computers: { m2: [{ machine: "machine-cccccccccccccccc", name: "GUS-LAPTOP", calls: 2, used_usd: 1, used_tokens: 0.02, last_used: "2026-12-31T12:00:00+00:00" },
+    { machine: "machine-dddddddddddddddd", name: "", calls: 1, used_usd: 0.5, used_tokens: 0.01, last_used: "2026-12-30T18:00:00+00:00" }] },
+  days: [],
+  spent: 12.5, download: "https://downloads.zztest.test/OpusJurisWord-Setup-1.0.0.exe", purchases: 1,
 });
 
-/** A world with Word on. Give what differs from Holly's (a holder with Word alone, $312.40 left, two computers, one person sharing). */
+/** A world with Word on. Give what differs from Holly's (a holder with Word alone, $312.40 left, two computers, one person sharing).
+ *  member        "word-only" (no MCP membership: the account carries the add-in's agreement), or the MCP member's kind
+ *  mcpSignedUp   whoami's mcp_signed_up, when it is to differ from what `member` says
+ *  termsAccepted whoami's terms_accepted; left out, a person who signed up for Word or has it accepted its terms then
+ *  cap, capPeriod  the spending limit in dollars (null: none) and what it is counted over ("day", "month", "all") */
 function world(over) {
-  const w = Object.assign({ on: true, terms: TERMS_VERSION, buying: true, mail: "sent", refuse: {}, offline: {}, credited: [], bought: [],
+  const w = Object.assign({ on: true, terms: TERMS_VERSION, buying: true, mail: "sent", refuse: {}, offline: {}, credited: [], bought: [], cap: CAP_USD, capPeriod: "day",
     inviteToken: "oj_wi_abcdefghijklmnopqrstuvwxyz0123456789", invitedEmail: "gus@zztest.test" }, HOLLY(), JSON.parse(JSON.stringify(over || {})));   // a copy: one test's world is never another's
   return w;
 }
 
-function whoami(w) {
-  const holder = w.wallet && w.wallet.role === "holder";
-  return { ok: true, email: w.me.email, name: w.me.name, products: (w.member === "active" || w.member === "past_due" ? ["mcp"] : []).concat(w.products),
-    may_use: !!(w.products.includes("word") && w.wallet), why_not: !w.products.includes("word") ? WORDS.NO_PRODUCT : !w.wallet ? WORDS.NO_WALLET : "",
-    wallet: w.wallet, low: !!(w.wallet && w.wallet.low), low_under_usd: 25, machines: w.machines, machine_limit: 2, this_machine: false,
-    sharing: holder ? sharing(w) : null, prices: PRICES,
-    spending: { limit_usd: 200, limit_tokens: 4, spent_usd: w.spent, spent_tokens: w.spent / 50, period: "day" }, favorites: {},
-    buying_open: w.buying, token_usd: 50, first_purchase_usd: 400, purchase_step_usd: 100,
-    ...(w.mcpSignedUp === undefined ? {} : { mcp_signed_up: w.mcpSignedUp }) };
+const hasWord = (w) => w.products.includes("word");
+const isHolder = (w) => !!(w.wallet && w.wallet.role === "holder");
+// wa.mcp_signed_up: the account carries the MCP agreement's version, not the add-in's
+const mcpSignedUp = (w) => (w.mcpSignedUp === undefined ? w.member !== "word-only" : !!w.mcpSignedUp);
+// wa.terms_ok: accepted the add-in's agreement as now shown
+const termsOk = (w) => (w.termsAccepted === undefined ? w.member === "word-only" || hasWord(w) : !!w.termsAccepted);
+// wa.spending
+const spending = (w) => ({ limit_usd: w.cap, limit_tokens: w.cap == null ? null : w.cap / TOKEN_USD, spent_usd: w.spent, spent_tokens: w.spent / TOKEN_USD, period: w.capPeriod });
+// war._wallet_view: the balance, the role, and for someone drawing on another's balance its holder
+function walletView(w) {
+  if (!w.wallet) return null;
+  const v = { balance_tokens: w.wallet.balance_tokens, balance_usd: w.wallet.balance_usd, low: !!w.wallet.low, out: !!w.wallet.out, role: w.wallet.role };
+  if (w.wallet.role === "member") v.holder = w.wallet.holder || "";
+  return v;
 }
+// wa.may_use
+function mayUse(w) {
+  if (!hasWord(w)) return [false, WORDS.NO_PRODUCT];
+  if (!w.wallet) return [false, WORDS.NO_WALLET];
+  if (w.wallet.role === "member" && w.wallet.out) return [false, WORDS.BUY_TOKENS_SHARED];
+  return [true, ""];
+}
+// wa.sharing: the holder first, the people on the balance, then anyone removed since who used something
 function sharing(w) {
   const mine = w.mine.reduce((a, x) => ({ calls: a.calls + x.calls, usd: a.usd + x.used_usd, tok: a.tok + x.used_tokens }), { calls: 0, usd: 0, tok: 0 });
-  return { people: [{ member_id: w.me.id, email: w.me.email, name: w.me.name, holder: true, calls: mine.calls, used_usd: mine.usd, used_tokens: mine.tok, last_used: "2026-12-31T17:00:00+00:00" }].concat(w.people),
-    invitations: w.invitations };
+  const row = (p) => (p.removed ? { member_id: p.member_id, email: p.email, name: "", holder: false, removed: true, calls: p.calls, used_usd: p.used_usd, used_tokens: p.used_tokens, last_used: p.last_used } :
+    { member_id: p.member_id, email: p.email, name: p.name || "", holder: false, since: p.since || null, calls: p.calls, used_usd: p.used_usd, used_tokens: p.used_tokens, last_used: p.last_used });
+  const here = w.people.filter((p) => !p.removed), gone = w.people.filter((p) => p.removed && p.calls > 0);
+  return { people: [{ member_id: w.me.id, email: w.me.email, name: w.me.name, holder: true, calls: mine.calls, used_usd: mine.usd, used_tokens: mine.tok, last_used: "2026-12-31T17:00:00+00:00" }]
+    .concat(here.map(row), gone.map(row)),
+    invitations: w.invitations.map((i) => ({ id: i.id, email: i.email, mail_sent: !!i.mail_sent, expires: i.expires })) };
+}
+// war.whoami
+function whoami(w) {
+  const [ok, why] = mayUse(w), wallet = walletView(w);
+  return { ok: true, email: w.me.email, name: w.me.name, products: (w.member === "active" || w.member === "past_due" ? ["mcp"] : []).concat(w.products),
+    may_use: ok, why_not: why, wallet, low: !!(wallet && wallet.low), low_under_usd: LOW_USD, machines: w.machines, machine_limit: MACHINES, this_machine: false,
+    sharing: isHolder(w) ? sharing(w) : null, prices: PRICES, spending: spending(w), favorites: { opinion_jurisdictions: [], statute_jurisdictions: [] },
+    buying_open: w.buying, token_usd: TOKEN_USD, first_purchase_usd: FIRST_MIN_USD, purchase_step_usd: STEP_USD,
+    mcp_signed_up: mcpSignedUp(w), first_purchase: !(isHolder(w) && w.purchases > 0), terms_version: w.terms, terms_accepted: termsOk(w) };
+}
+// wa.about, with the route's ok
+function about(w) {
+  return Object.assign({ ok: true, on: true, terms_version: w.terms, buying_open: w.buying, token_usd: TOKEN_USD, first_purchase_usd: FIRST_MIN_USD, purchase_step_usd: STEP_USD,
+    max_purchase_usd: MAX_USD, machine_limit: MACHINES, invite_days: INVITE_DAYS, daily_limit_usd: w.cap != null && w.capPeriod === "day" ? w.cap : null,
+    low_under_usd: LOW_USD, prices: PRICES }, w.about || {});
+}
+// war.usage: the person's own use by machine and kind and day by day; for the holder, the people, each with their computers
+function usage(w) {
+  let shared = null;
+  if (isHolder(w)) {
+    shared = sharing(w);
+    const by = new Map();
+    w.mine.forEach((x) => { const a = by.get(x.machine) || { calls: 0, usd: 0, tok: 0 }; a.calls += x.calls; a.usd += x.used_usd; a.tok += x.used_tokens; by.set(x.machine, a); });
+    const own = [...by.entries()].map(([machine, a]) => ({ machine, name: (w.machines.find((m) => m.machine === machine) || {}).name || "", calls: a.calls, used_usd: a.usd, used_tokens: a.tok, last_used: "2026-12-31T17:00:00+00:00" }));
+    shared.people.forEach((p) => { p.computers = p.holder ? own : (w.computers && w.computers[p.member_id]) || []; });
+  }
+  return { ok: true, mine: w.mine, days: w.days || [], spending: spending(w), sharing: shared };
+}
+// the body of a refusal: _refusal()
+const no = (words, status) => ({ status: status || 400, json: { ok: false, error: words } });
+// wa.terms_carried: accepted already, or this request carries the acceptance of the version shown; else what the route refuses with
+function termsCarried(w, body) {
+  if (termsOk(w)) return null;
+  if (!w.terms) return no(WORDS.TERMS_CLOSED, 503);
+  if (body.accept_terms === true && String(body.terms_version || "") === w.terms) return null;
+  return { status: 400, json: { ok: false, error: WORDS.TERMS_NEEDED, terms_needed: true, terms_version: w.terms } };
 }
 
 function wordServer(w) {
   const member = mcpServer(w.member === "word-only" ? "pending" : w.member, "404");
-  const no = (words, status) => ({ status: status || 400, json: { ok: false, error: words } });
   return (p, body, headers, who) => {
     if (w.offline[p]) return "offline";
     if (w.refuse[p]) return w.refuse[p].raw ? { status: w.refuse[p].status, json: undefined, text: "<html>Server error</html>" } : no(w.refuse[p].error, w.refuse[p].status);
@@ -82,57 +152,67 @@ function wordServer(w) {
         if (w.member === "word-only") return { json: overview("pending", { email: w.me.email, name: w.me.name, practice_areas: [] }) };
         return { json: overview(w.member, { email: w.me.email, name: w.me.name }) };
       }
+      // app.py: the card that starts the MCP membership is refused a person who never signed up for it (war.mcp_joined)
+      if (/^\/api\/member\/(card-session|card-added|default-card)$/.test(p) && !mcpSignedUp(w)) return no(WORDS.MCP_NOT_JOINED, 403);
       return member(p, body);
     }
     if (!w.on) return { status: 404, json: undefined, text: "<title>404 Not Found</title>" };
     const signedIn = /^Bearer tok-/.test(headers.Authorization || "");
     switch (p.slice("/api/addin/".length)) {
-      case "about": return { json: { ok: true, on: true, terms_version: w.terms, buying_open: w.buying, token_usd: 50, first_purchase_usd: 400, purchase_step_usd: 100,
-        max_purchase_usd: 10000, machine_limit: 2, invite_days: 14, daily_limit_usd: 200, low_under_usd: 25, prices: PRICES, ...(w.about || {}) } };
-      case "join":
+      case "about": return { json: about(w) };
+      case "join":                                                   // war.join, in the order it refuses
         if (!w.terms) return no(WORDS.JOIN_CLOSED, 503);
-        if (body.accept_terms !== true || body.terms_version !== w.terms) return no(WORDS.JOIN_TERMS);
-        if (!body.name) return no("Enter your name.");
-        return { json: { ok: true, existing: false } };
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(body.email || ""))) return no("Enter a valid email address.");
+        if (!String(body.name || "").trim()) return no("Enter your name.");
+        if (body.accept_terms !== true || String(body.terms_version || "") !== w.terms) return no(WORDS.JOIN_TERMS);
+        w.termsAccepted = true;
+        return { json: { ok: true, existing: !!w.joinedBefore } };
     }
     if (!signedIn) return no("Sign in again.", 401);
     switch (p.slice("/api/addin/".length)) {
       case "whoami": return { json: whoami(w) };
-      case "usage": return { json: { ok: true, mine: w.mine, spending: whoami(w).spending, sharing: w.wallet && w.wallet.role === "holder" ? sharing(w) : null, ...(w.days ? { days: w.days } : {}) } };
-      case "download": return !w.products.includes("word") ? no(WORDS.NO_PRODUCT, 403) : w.download ? { json: { ok: true, url: w.download } } : no(WORDS.DOWNLOAD_NONE, 503);
-      case "buy": {
+      case "usage": return { json: usage(w) };
+      case "machines": return { json: { ok: true, machines: w.machines, machine_limit: MACHINES } };
+      case "download": return !hasWord(w) ? no(WORDS.NO_PRODUCT, 403) : w.download ? { json: { ok: true, url: w.download } } : no(WORDS.DOWNLOAD_NONE, 503);
+      case "buy": {                                                  // war.buy, in the order it refuses
         if (!w.buying) return no(WORDS.PAY_OFF, 503);
         if (w.wallet && w.wallet.role === "member") return no(WORDS.ONLY_HOLDER_BUYS, 403);
         const first = !w.purchases, usd = body.usd;
-        if (!Number.isInteger(usd) || usd <= 0 || usd % 100) return no(first ? WORDS.AMOUNT_FIRST : WORDS.AMOUNT_STEP);
-        if (first && usd < 400) return no(WORDS.AMOUNT_FIRST);
-        if (usd > 10000) return no(WORDS.AMOUNT_MAX);
+        if (!Number.isInteger(usd) || usd <= 0 || usd % STEP_USD) return no(first ? WORDS.AMOUNT_FIRST : WORDS.AMOUNT_STEP);
+        if (first && usd < FIRST_MIN_USD) return no(WORDS.AMOUNT_FIRST);
+        if (usd > MAX_USD) return no(WORDS.AMOUNT_MAX);
+        const terms = termsCarried(w, body);
+        if (terms) return terms;
+        w.termsAccepted = true;
         const id = "cs_test_" + (w.bought.length + 1);
         w.bought.push({ id, usd });
         return { json: { ok: true, url: w.payUrl || "https://checkout.stripe.test/c/pay/" + id, session_id: id } };
       }
-      case "buy/done": {
+      case "buy/done": {                                             // war.buy_done and credit_session
+        if (!w.buying) return no(WORDS.PAY_OFF, 503);
         if (!/^cs_[A-Za-z0-9_]+$/.test(body.session_id || "")) return no("Bad session.");
         const sale = w.bought.find((b) => b.id === body.session_id) || (w.paidFor && w.paidFor[body.session_id]);
         if (!sale) return no(WORDS.NOT_PAID);
+        if (sale.other) return no(WORDS.NOT_YOURS, 403);
         const fresh = !w.credited.includes(body.session_id);
         if (fresh) {
           w.credited.push(body.session_id);
           const before = w.wallet || { role: "holder", balance_usd: 0, balance_tokens: 0 };
-          w.wallet = { role: "holder", balance_usd: before.balance_usd + sale.usd, balance_tokens: before.balance_tokens + sale.usd / 50, low: false, out: false };
-          if (!w.products.includes("word")) w.products.push("word");
+          w.wallet = { role: "holder", balance_usd: before.balance_usd + sale.usd, balance_tokens: before.balance_tokens + sale.usd / TOKEN_USD, low: false, out: false };
+          if (!hasWord(w)) w.products.push("word");
           w.purchases = (w.purchases || 0) + 1;
         }
-        return { json: { ok: true, credited: fresh, wallet: w.wallet, download: w.download || null } };
+        return { json: { ok: true, credited: fresh, wallet: walletView(w), download: w.download || null } };
       }
       case "machine/remove": {
         if (!w.machines.some((m) => m.machine === body.remove)) return no(WORDS.MACHINE_NONE, 404);
         w.machines = w.machines.filter((m) => m.machine !== body.remove);
-        return { json: { ok: true, machines: w.machines, machine_limit: 2 } };
+        return { json: { ok: true, machines: w.machines, machine_limit: MACHINES } };
       }
-      case "share/invite": {
-        const to = String(body.email || "").toLowerCase();
-        if (!/^[^@\s]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(to)) return no(WORDS.INVITE_BAD_EMAIL);
+      case "share/invite": {                                         // war.share_invite and wa.invite
+        if (!isHolder(w)) return no(WORDS.NOT_HOLDER, 403);
+        const to = String(body.email || "").trim().toLowerCase();
+        if (!/^[^@\s]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,}$/.test(to)) return no(WORDS.INVITE_BAD_EMAIL);
         if (to === w.me.email) return no(WORDS.INVITE_SELF);
         if (w.people.some((x) => x.email === to && !x.removed)) return no(WORDS.INVITE_ALREADY, 409);
         w.invitations = w.invitations.filter((i) => i.email !== to).concat([{ id: "inv" + (w.invitations.length + 1), email: to, mail_sent: w.mail === "sent", expires: "2027-01-13T15:00:00+00:00" }]);
@@ -141,6 +221,7 @@ function wordServer(w) {
         return { json: out };
       }
       case "share/remove": {
+        if (!isHolder(w)) return no(WORDS.NOT_HOLDER, 403);
         if (body.invitation_id) {
           if (!w.invitations.some((i) => i.id === body.invitation_id)) return no(WORDS.INVITE_GONE, 410);
           w.invitations = w.invitations.filter((i) => i.id !== body.invitation_id);
@@ -151,18 +232,21 @@ function wordServer(w) {
         x.removed = true;
         return { json: { ok: true, sharing: sharing(w) } };
       }
-      case "share/list": return { json: { ok: true, sharing: sharing(w) } };
-      case "share/accept": {
+      case "share/list": return isHolder(w) ? { json: { ok: true, sharing: sharing(w) } } : no(WORDS.NOT_HOLDER, 403);
+      case "share/accept": {                                         // war.share_accept: the link first, then the terms, then taken
         if (body.token !== w.inviteToken || w.inviteTaken) return no(WORDS.INVITE_GONE, 410);
         if (who.email !== w.invitedEmail) return no(WORDS.INVITE_OTHER, 403);
+        const terms = termsCarried(w, body);
+        if (terms) return terms;
+        w.termsAccepted = true;
         w.inviteTaken = true;
-        if (!w.products.includes("word")) w.products.push("word");
+        if (!hasWord(w)) w.products.push("word");
         w.wallet = { role: "member", holder: "Holly Holder", balance_usd: 400, balance_tokens: 8, low: false, out: false };
-        return { json: { ok: true, holder: "Holly Holder", wallet: w.wallet } };
+        return { json: { ok: true, holder: "Holly Holder", wallet: walletView(w) } };
       }
       default: return null;
     }
   };
 }
 
-module.exports = { world, wordServer, WORDS, M1, M2, PRICES };
+module.exports = { world, wordServer, whoami, about, usage, sharing, termsCarried, WORDS, M1, M2, PRICES };

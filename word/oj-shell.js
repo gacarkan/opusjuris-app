@@ -212,7 +212,7 @@
       '<div class="card"><button id="ojSignOut" class="btn secondary block" type="button">Sign out</button></div>';
   }
   var KINDS = { validate: "Citation validation", search_opinions: "Opinion search", search_statutes: "Statute or rule search", read_opinion: "Opening an opinion",
-                read_section: "Opening a statute or rule", tree: "Browsing the library", quotations: "Quotation check", toa: "Table of authorities",
+                read_section: "Opening a statute or rule", citing: "Citing decisions", tree: "Browsing the library", quotations: "Quotation check", toa: "Table of authorities",
                 "analyze": "Analysis", "memo-analyze": "Document analysis", "apply-case": "Applying an authority", "ai-revise": "AI revise", "brief-ready": "Brief ready",
                 "ask": "Send to AI", "edit-chat": "Assistant", "proofread": "Proofread", "detect-redactions": "Find redactions" };
   function kindWords(k) { return KINDS[k] || KINDS[String(k).replace(/^ai[:\/_-]/, "")] || String(k); }

@@ -11,6 +11,9 @@
 // (or &g_err=1), which the page sends in place of a password.
 // Continue with Microsoft is the same, with &m= and &m_err=1; an MCP member
 // may use it too, in place of the emailed code.
+// A sign-in asked for by Opus Juris Word (the back end says product: "word")
+// goes straight to the member's form, the emailed code, with the product's
+// own words; a firm's client code is not offered there.
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -23,6 +26,7 @@
   var fromMicrosoft = hash.get("m") || "";
   var microsoftFailed = hash.get("m_err") === "1";
   var microsoftOn = false;
+  var forWord = false; // the sign-in is Opus Juris Word's: the member's form is the only one
   var busy = false;
   var held = null; // what was typed, kept while the code is asked for
 
@@ -52,7 +56,15 @@
     microsoftOn = !!j.microsoft;
     providers("firm");
     show("ready");
-    if (fromGoogle) {
+    if (j.product === "word") {
+      forWord = true;
+      $("as-firm").classList.add("hidden");
+      document.querySelector("#ready h1").textContent = "Sign in to " + (j.product_name || "Opus Juris Word");
+      document.querySelector("#form-member .plain").textContent = "Your Opus Juris account. We email you a code.";
+      // back from Microsoft, its answer is checked first; otherwise the member's form, with Microsoft above it when it is on
+      if (!fromMicrosoft) asMember(true);
+    }
+    if (fromGoogle && !forWord) {
       // back from Google: sign in with its answer at once
       held = { google: fromGoogle };
       fromGoogle = "";
@@ -67,9 +79,9 @@
       send("");
       return;
     }
-    if (googleFailed) say("Google sign-in did not finish.");
+    if (googleFailed && !forWord) say("Google sign-in did not finish.");
     if (microsoftFailed) say("Microsoft sign-in did not finish.");
-    $("ref").focus();
+    if (!forWord) $("ref").focus();
   }, function () { stop("No connection. Try again."); });
 
   // the buttons above the form: Google for a firm's account, Microsoft for a
@@ -82,6 +94,12 @@
   }
   // while Google's or Microsoft's answer is checked, nothing to type
   function signing(on) {
+    if (forWord) {
+      // Word's sign-in never shows the firm's form: the member's form comes back when the answer was no good
+      $("form-sign").classList.add("hidden");
+      if (on) { $("form-member").classList.add("hidden"); providers(""); } else asMember(true);
+      return;
+    }
     $("form-sign").classList.toggle("hidden", on);
     providers(on ? "" : "firm");
   }
@@ -166,7 +184,7 @@
       }
       if (j.status === 400 && /expired/i.test(j.error || "")) { held = null; stop(j.error); return; }
       if (withCode) { clearCode(); focusBox(0); }
-      else if (held.google || held.microsoft) { held = null; signing(false); $("ref").focus(); }
+      else if (held.google || held.microsoft) { held = null; signing(false); if (!forWord) $("ref").focus(); }
       say(j.error || "Something went wrong. Try again.");
     }, function () {
       busy = false;
@@ -193,7 +211,7 @@
     (on ? $("member-email") : $("ref")).focus();
   }
   $("as-member").addEventListener("click", function () { asMember(true); });
-  $("as-firm").addEventListener("click", function () { held = null; asMember(false); });
+  $("as-firm").addEventListener("click", function () { if (forWord) return; held = null; asMember(false); });
   $("form-member").addEventListener("submit", function (e) {
     e.preventDefault();
     if (busy) return;
