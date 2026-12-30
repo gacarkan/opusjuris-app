@@ -27,12 +27,117 @@ function parentheticalsEnd(src, pos) {
 
 const COMMON_RE = /^(?:the\s+)?(?:united states(?:\s+of\s+america)?|u\.?s\.?a?\.?|state(?:\s+of)?|people|commonwealth|commissioner|comm'?r|secretary|sec'?y|in re|in the matter|matter of|estate of|ex parte|dep'?t|department|board of|city of|county of|town of|village of)\b/i;
 
+const ET_AL_RE = /(?:,\s*|\s+)et\s+al\.?$/i;
+const ENTITY_END_SRC = "(?:Inc|INC|inc)\\.?|Incorporated|L\\.?L\\.?C\\.?|P\\.?L\\.?L\\.?C\\.?|L\\.?L\\.?P\\.?|L\\.P\\.?|LP|(?:Co|CO)\\.?|(?:Corp|CORP)\\.?|(?:Ltd|LTD)\\.?|N\\.A\\.?|NA|P\\.C\\.?|PC|P\\.A\\.?|PA";
+
+const ENTITY_END_RE = new RegExp("(?:,\\s*|\\s+)(?:" + ENTITY_END_SRC + ")$|,\\s*(?:N\\.V\\.?|S\\.A\\.?|F\\.S\\.B\\.?|FSB)$");
+
+const ENTITY_WORD_RE = new RegExp("^(?:" + ENTITY_END_SRC + "|Corporation|Company|Limited),?$");
+const PERSON_END_RE = /(?:,\s*|\s+)(?:Jr|Sr)\.?$|,\s*(?:M\.D\.?|D\.O\.?|Ph\.D\.?|Esq\.?|II|III|IV)$/;
+
 function cleanParty(p) {
-  return String(p || "")
-    .replace(/,?\s*(?:inc\.?|l\.?l\.?c\.?|l\.?l\.?p\.?|l\.?p\.?|co\.?|corp\.?|ltd\.?|n\.?a\.?|et al\.?|p\.?c\.?|p\.?a\.?)\.?\s*$/i, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  let s = String(p || "").replace(/\s+/g, " ").trim().replace(/[,;\s]+$/, "");
+  for (let i = 0; i < 6; i++) {
+    const t = s.replace(ET_AL_RE, "").replace(ENTITY_END_RE, "").replace(PERSON_END_RE, "")
+      .replace(/[,;\s]+$/, "").replace(/\s+(?:&|and)$/i, "").trim();
+
+    if (!t || t === s) break;
+    s = t;
+  }
+  return s;
 }
+
+const NAME_ABBR = new Set((
+  "Acad Acct Admin Advert Agric Alt Alum Am Assoc Assocs Atl Auth Ave Bankr Bd Bhd Bldg Blvd Bros Bus Cas Cath Cent Chem " +
+  "Cir Civ Cmty Cmtys Cnty Co Coll Com Comm Comp Comput Conf Cong Consol Const Constr Cont Coop Corp Corr Ct Ctr Def Dept " +
+  "Det Dev Dir Dist Distrib Div Dr Econ Educ Elec Emp Emps Enter Enters Ent Envtl Equip Est Exch Exec Exp Fam Fed Fid Fin " +
+  "Ft Gen Glob Gov Grp Guar Hon Hosp Hosps Hous Hwy Inc Indem Indep Indus Ins Inst Insts Inv Invs Jr Labs Liab " +
+  "Litig Loc Ltd Mach Maint Mech Med Merch Mfg Mfr Mfrs Mgmt Mkt Mktg Mkts Mortg Mr Mrs Ms Mt Mun Mut Nat Ne Nw Org Orgs Pac " +
+  "Pers Pharm Pharms Pkwy Pres Prob Prod Prods Prof Prop Props Prot Pub Rd Rehab Rels Reprod Res Ret Rev Rsch Ry Sav Sch Schs " +
+  "Sci Scis Se Sec Serv Servs Soc Sr St Subcomm Sur Sw Sys Tel Telecomm Telecomms Tpk Tr Transcon Transp Trs Twp " +
+  "Unif Univ Util Vill Wkly " +
+  "Ala Ariz Ark Cal Colo Conn Del Fla Ga Haw Ill Ind Kan Ky La Md Mass Mich Minn Miss Mo Mont Neb Nev Okla Pa Tenn Tex Vt Va Wash " +
+  "Wis Wyo Balt Bos Chi Dall Phila Phx Pitt Austl Brit Eng Eur Mex"
+).split(" "));
+
+const DOTTED_ABBR = new Set("U.S U.S.A N.Y N.J N.C N.H N.M N.D S.C S.D R.I D.C P.R V.I N.Y.C L.A S.F R.R S.S".split(" "));
+
+const BARE_GOVERNMENT_RE = /^(?:(?:The\s+)?People(?:\s+of\s+the\s+State\s+of\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)?|State(?:\s+of\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)?|Commonwealth(?:\s+of\s+[A-Z][a-z]+)?|United\s+States(?:\s+of\s+America)?)$/;
+
+const WORD_PERIOD_RE = /^(.*?)\.(['\u2019"\u201D)\]]*)$/;
+const DOTTED_RE = /^(?:[A-Za-z]\.)+[A-Za-z]$/;
+const INITIALS_RE = /^(?:[A-Z]\.){1,5}$/;
+const APOS_ABBR_RE = /^[A-Za-z]+['\u2019][a-z]+$/;
+const STREET_END_RE = /^(?:St|Str|Ave|Av|Blvd|Rd|Dr|Ln|Pl|Ct|Ter|Terr|Hwy|Pkwy|Sq)\.$/;
+const LINK_WORD_RE = /^(?:&|and|of|the|for|by|in|on|at|to)$/i;
+const LINE_BREAK_RE = /[\r\n\v\f\u2028\u2029]/;
+
+const SIGNAL_RE = /^(?:[Ss]ee,?\s+e\.g\.,?|[Ss]ee(?:\s+also|\s+generally)?|[Cc]f\.?|Accord|Compare|But\s+see|But|[Ee]\.g\.,?|Contra(?!\s+Costa\b)|Generally|In(?!\s+(?:[Rr]e|RE|[Tt]he|Interest|Matter)\b)|Under(?!\s+(?:Seal|Armour)\b)|Applying)\s+/;
+
+function isAbbrevWord(w) {
+  const t = String(w || "").replace(/,$/, "");
+  if (APOS_ABBR_RE.test(t) && !/['\u2019]s$/.test(t)) return true;
+  return /\.$/.test(t);
+}
+
+function sentenceEnd(w, next, rest) {
+  if (/[;:!?]$/.test(w)) return "hard";
+  const m = WORD_PERIOD_RE.exec(w);
+  if (!m) return "";
+  if (m[2]) return "hard";
+  const sig = SIGNAL_RE.exec(rest + " ");
+  if (sig && sig[0].length < rest.length) return "hard";
+  if (BARE_GOVERNMENT_RE.test(rest.trim())) return "hard";
+  const core = m[1];
+  if (ENTITY_WORD_RE.test(next)) return "";
+  if (/^[A-Za-z]$/.test(core)) return (/\.,?$/.test(next) || next === "&") ? "" : "soft";
+  if (DOTTED_RE.test(core)) return DOTTED_ABBR.has(core) ? "" : "soft";
+  if (NAME_ABBR.has(core)) return "";
+  if (/^[A-Z][a-z]+$/.test(core) && !/[aeiou]/i.test(core)) return "";
+  return "soft";
+}
+
+function firstPartyStart(before) {
+  let base = 0;
+  for (let i = before.length - 1; i >= 0; i--) { if (LINE_BREAK_RE.test(before[i])) { base = i + 1; break; } }
+  const toks = [];
+  const re = /\S+/g;
+  re.lastIndex = base;
+  let t;
+  while ((t = re.exec(before)) !== null) toks.push({ text: t[0], start: t.index });
+  if (!toks.length) return { lead: 0, soft: false, prev: "" };
+  let lead = toks[0].start, soft = false, prev = "";
+  for (let i = toks.length - 2; i >= 0; i--) {
+    const kind = sentenceEnd(toks[i].text, toks[i + 1].text, before.slice(toks[i + 1].start));
+    if (kind) { lead = toks[i + 1].start; soft = kind === "soft"; prev = soft ? toks[i].text : ""; break; }
+  }
+  for (;;) {
+    const sm = SIGNAL_RE.exec(before.slice(lead) + " ");
+    if (!sm || lead + sm[0].length >= before.length) break;
+    lead += sm[0].length;
+    soft = false; prev = "";
+  }
+  return { lead, soft, prev };
+}
+
+function onlyAbbreviations(party) {
+  const toks = String(party || "").trim().split(/\s+/).filter(Boolean);
+  if (!toks.length) return false;
+  if (toks.every((x) => INITIALS_RE.test(x.replace(/,$/, "")))) return false;
+  return toks.every((x) => isAbbrevWord(x) || LINK_WORD_RE.test(x));
+}
+
+function endsInAbbreviation(name) {
+  const toks = String(name || "").split(" ").filter(Boolean);
+  if (!toks.length) return false;
+  const last = toks[toks.length - 1];
+  if (!isAbbrevWord(last)) return false;
+  if (/^[A-Z]\.$/.test(last)) return false;
+  if (STREET_END_RE.test(last)) return false;
+  if (toks.every((x) => INITIALS_RE.test(x) || /^(?:&|and)$/i.test(x))) return false;
+  return true;
+}
+
 function isCommon(p) { return COMMON_RE.test(String(p || "").trim()); }
 
 const PROSE_RE = /\b(?:back|held|said|noted|see|that|this|which|also|further|therefore|thus|here|where|when|court|holding|reasoning|decision|opinion)\b/i;
@@ -48,7 +153,11 @@ function chooseShortName(caseName) {
     if (!body) return { name: cleanParty(caseName) || caseName, uncertain: true };
     const words = body.split(/\s+/).filter(Boolean);
     if (words.length <= 3) return { name: lead + " " + body, uncertain: false };
-    return { name: lead + " " + words.slice(0, 3).join(" "), uncertain: true };
+
+    const firstSide = body.split(/\s+v\.?\s+/i)[0].split(/\s+/).filter(Boolean);
+    const kept = firstSide.slice(0, 3);
+    while (kept.length > 1 && LINK_WORD_RE.test(kept[kept.length - 1])) kept.pop();
+    return { name: lead + " " + kept.join(" ").replace(/[,;]+$/, ""), uncertain: true };
   }
   const parts = String(caseName || "").split(/\s+v\.?\s+/i);
   if (parts.length < 2) return { name: cleanParty(caseName) || caseName, uncertain: true };
@@ -71,6 +180,8 @@ function chooseShortName(caseName) {
     }
     uncertain = true;
   }
+
+  if (!chosen) return { name: cleanParty(caseName) || String(caseName || "").trim(), uncertain: true };
   return { name: chosen, uncertain };
 }
 
@@ -79,6 +190,11 @@ function convertToShortForm(text, opts = {}) {
   const src = sanitizeCiteDashes(String(text || ""));
   const re = buildCitationRegex();
   const found = [];
+
+  const nameFrom = (start, end) => {
+    const nm = src.slice(start, end).match(/^([\s\S]*?\sv\.?\s[\s\S]*?)\s*,\s*\d/i);
+    return nm ? nm[1].replace(/\s+/g, " ").trim() : "";
+  };
   let m;
   while ((m = re.exec(src)) !== null) {
     const full = m[0];
@@ -103,28 +219,59 @@ function convertToShortForm(text, opts = {}) {
     const tm = tail.match(/^\s*(?:,\s*(\d+(?:\s*[\-–]\s*\d+)?))?\s*\([^)]*\d{4}\)/);
     if (tm) { if (!pin && tm[1]) pin = tm[1].replace(/\s/g, ""); end += tm[0].length; }
 
-    let lead = 0;
+    let lead = 0, soft = false, prev = "";
     const span = src.slice(m.index, end);
     const vPos = span.search(/\sv\.?\s/i);
     if (vPos > 0) {
-      const before = span.slice(0, vPos);
-      const b = Math.max(before.lastIndexOf(". "), before.lastIndexOf("; "), before.lastIndexOf(": "));
-      if (b >= 0) lead = b + 2;
-      const sm = span.slice(lead).match(/^(?:See(?:\s+also|\s+e\.g\.,?)?|Cf\.?|Accord|Compare|But\s+see|But|E\.g\.,?|e\.g\.,?|Contra|See,?\s+e\.g\.,?)\s+/i);
-      if (sm) lead += sm[0].length;
+      const fp = firstPartyStart(span.slice(0, vPos));
+      lead = fp.lead; soft = fp.soft; prev = fp.prev;
     }
     const realStart = m.index + lead;
 
-    let cn = caseName;
-    const cnM = src.slice(realStart, end).match(/^(.*?\sv\.?\s.*?),\s*\d/i);
-    if (cnM) cn = cnM[1].trim();
+    const cn = nameFrom(realStart, end) || caseName;
 
-    found.push({ index: realStart, end, caseName: cn, vol, reporter, page, pin, key });
+    const vAt = vPos > 0 ? m.index + vPos : -1;
+    const first = vAt > 0 ? src.slice(realStart, vAt).replace(/\s+/g, " ").trim() : "";
+
+    found.push({ index: realStart, end, caseName: cn, soft, prev, first, vAt, moved: false, vol, reporter, page, pin, key });
+  }
+
+  const byKey = new Map();
+  for (const c of found) { if (c.vAt > 0) { if (!byKey.has(c.key)) byKey.set(c.key, []); byKey.get(c.key).push(c); } }
+  for (const group of byKey.values()) {
+    if (group.length < 2) continue;
+    const shortest = group.reduce((a, b) => (b.first.length < a.first.length ? b : a));
+    const n = shortest.first.split(" ").length;
+    for (const c of group) {
+      if (!shortest.first || c.first === shortest.first || !c.first.endsWith(" " + shortest.first)) continue;
+      const toks = [];
+      const tre = /\S+/g;
+      const raw = src.slice(c.index, c.vAt);
+      let t;
+      while ((t = tre.exec(raw)) !== null) toks.push({ text: t[0], start: t.index });
+      if (toks.length <= n || !WORD_PERIOD_RE.test(toks[toks.length - n - 1].text)) continue;
+      c.index += toks[toks.length - n].start;
+      c.first = shortest.first; c.soft = true; c.moved = true; c.prev = toks[toks.length - n - 1].text;
+      c.caseName = nameFrom(c.index, c.end) || c.caseName;
+    }
   }
 
   let others = [];
   try { others = scanAuthoritySpans(src); } catch (_) { others = []; }
   const authorityBetween = (from, to) => others.some((s) => s.start >= from && s.end <= to);
+
+  const starts = new Map();
+  for (const c of found) {
+    const k = c.key + "\n" + c.caseName;
+    if (!starts.has(k)) starts.set(k, new Set());
+    starts.get(k).add(c.soft ? c.prev : "");
+  }
+  const inDoubt = (c) => {
+    if (!c.soft || isCommon(c.first)) return false;
+    if (c.moved) return true;
+    const seenAfter = starts.get(c.key + "\n" + c.caseName);
+    return !(seenAfter.has("") || seenAfter.size > 1);
+  };
 
   const seen = new Set();
   const changes = [];
@@ -145,12 +292,21 @@ function convertToShortForm(text, opts = {}) {
     } else {
 
       const ov = opts.shortNameOverride && opts.shortNameOverride[c.caseName];
+      const doubt = inDoubt(c);
       let name;
-      if (ov) { name = ov; unc = false; }
+      if (doubt) {
+        name = cleanParty(c.first);
+        unc = endsInAbbreviation(name) || onlyAbbreviations(c.first) || GENERIC_NAME_RE.test(name) || PROSE_RE.test(name);
+      }
+      else if (ov) { name = ov; unc = false; }
       else { const sn = chooseShortName(c.caseName); name = sn.name; unc = sn.uncertain; }
+      name = String(name || "").replace(/\s+/g, " ").trim().replace(/[,;\s]+$/, "");
+
+      if (!name) { prevKey = c.key; prevEnd = parentheticalsEnd(src, c.end); continue; }
       nameSpan = name;
       shortText = name + ", " + c.vol + " " + c.reporter + (c.pin ? " at " + c.pin : "");
-      if (unc) uncertain.push({ index: c.index, end: c.end, caseName: c.caseName, vol: c.vol, reporter: c.reporter, page: c.page, pin: c.pin });
+
+      if (unc && !doubt) uncertain.push({ index: c.index, end: c.end, caseName: c.caseName, vol: c.vol, reporter: c.reporter, page: c.page, pin: c.pin });
     }
 
     if (shortText.endsWith(".") && src[c.end] === ".") { c.end = c.end + 1; }
