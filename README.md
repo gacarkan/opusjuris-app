@@ -17,6 +17,21 @@ The Sign in link on www.opusjuris.com points here.
   warning under each field and the "are you sure" question, used by `/join/` and
   `/member/` in place of the browser's own. Raise the `?v=` on `member.css`,
   `forms.js` and `member.js` together when any of them changes.
+- `member/word.js`: Opus Juris Word, the Word add-in sold on its own (no monthly
+  fee; prepaid tokens). It adds to `/join/` the choice of the MCP membership,
+  Word or both, and to `/member/` the balance, buying tokens, usage, who shares
+  the tokens, the computers, the download and an invitation's link
+  (`/member/#invite=...`). Nothing of it shows unless the back end answers
+  `POST /api/addin/about` with `{ ok: true, on: true }`; any other answer, or
+  none, leaves both pages as they were. The prices and rules are stated once,
+  at the top of that file. Raise its own `?v=` when it changes.
+- `agreement/word-terms.html`: the Opus Juris Word Terms (a DRAFT until the
+  owner approves the text). Its `oj-terms-version` must be exactly the back
+  end's `WORD_ADDIN_TERMS`, or the pages do not offer Word.
+- `test/account/`: tests of `/join/` and `/member/` in jsdom, the back end
+  stubbed: `node --test "test/account/*.test.js"` (jsdom is read from
+  `C:\dev\agnus-dei\node_modules`). `baseline/` holds the pages as they were
+  before Word, which the Word-off test compares against.
 - `agreement/`: the MCP Membership Agreement members accept on `/join/` (a
   checkbox; the back end refuses a registration without it). Its version is
   `TERMS_VERSION` in `member/member.js` and in the back end's `members.py`.

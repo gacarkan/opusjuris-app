@@ -17,6 +17,10 @@
   const $ = (id) => document.getElementById(id);
   // The menus, the warnings under a field and the questions are drawn by forms.js, not by the browser.
   const ui = window.OJForms;
+  // Opus Juris Word, the add-in sold on its own (word.js). Nothing of it shows, and every line below that names W
+  // does what it always did, unless the server says the add-in is on.
+  const W = window.OJWord ? window.OJWord.start({ page: PAGE, sb, api: cfg.apiBase, ui,
+    flash: (kind, text) => flash(kind, text), expired: (err) => expiredOut(err), refresh: () => refresh() }) : null;
   const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const money = (cents) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format((cents || 0) / 100);
   const usd = (n) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(n) || 0);
@@ -148,11 +152,15 @@
     if (!to) list.push([$("email"), "Enter your email."]);
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) list.push([$("email"), "Enter a valid email address."]);
     if (PAGE === "join") {
-      const why = areasProblem();
-      if (why) list.push([$("area1"), why]);
-      if (!$("agree").checked) list.push([$("agree"), "Read and accept the MCP Membership Agreement to join."]);
+      // a person who signs up for Word alone is not asked for practice areas or the MCP's agreement
+      if (!W || W.want() !== "word") {
+        const why = areasProblem();
+        if (why) list.push([$("area1"), why]);
+        if (!$("agree").checked) list.push([$("agree"), "Read and accept the MCP Membership Agreement to join."]);
+      }
       ["name", "area1", "agree"].forEach((id) => ui.problem($(id), ""));
     }
+    if (W) W.problems(list);
     ui.problem($("email"), "");
     list.forEach((p) => ui.problem(p[0], p[1]));
     if (list.length) ui.focus(list[0][0]);
@@ -166,7 +174,8 @@
     email = $("email").value.trim().toLowerCase();
     busy("send", true);
     try {
-      if (PAGE === "join") await call("join", { email, name: $("name").value.trim(), practice_areas: areasChosen(), accept_terms: true, terms_version: TERMS_VERSION });
+      if (W && W.signsUp()) await W.register(email, $("name") ? $("name").value.trim() : "");
+      else if (PAGE === "join") await call("join", { email, name: $("name").value.trim(), practice_areas: areasChosen(), accept_terms: true, terms_version: TERMS_VERSION });
       else await call("request-code", { email });
       showCode();
     } catch (err) { say(err.message); }
@@ -187,6 +196,7 @@
     verifying = false;
     busy("verify", false);
     if (error || !data || !data.session) { clearCode(); focusBox(0); say("That code is wrong or has expired. Check it, or ask for a new one."); return; }
+    if (PAGE === "join" && W && W.want() !== "mcp") { W.pay(); return; }
     if (PAGE === "join") { location.href = "../member/#welcome"; return; }
     enter();
   }
@@ -203,7 +213,11 @@
     });
     call("areas").then((j) => { if (Array.isArray(j.areas) && j.areas.length) { areaList = j.areas; fillAreas(); } }, () => {});
     // a member already signed in in this tab goes straight to their page
-    sb.auth.getSession().then(({ data }) => { if (data && data.session) location.href = "../member/"; });
+    sb.auth.getSession().then(async ({ data }) => {
+      if (!data || !data.session) return;
+      const to = W ? await W.signedInOnJoin(data.session) : "";
+      if (to !== null) location.href = "../member/" + to;
+    });
     return;
   }
 
@@ -234,6 +248,7 @@
         try { const j = await call("card-added", { session_id: q }, true); flash("ok", j.started ? startedText() : "Your card was saved."); }
         catch (err) { if (err.message === "expired") throw err; flash("bad", err.message); }
       } else if (q === "cancel") flash("warn", "No card was added.");
+      if (W) await W.returned();
       await refresh();
     } catch (err) {
       if (await expiredOut(err)) return;
@@ -247,7 +262,7 @@
   }
 
   async function refresh() {
-    const j = await call("overview", {}, true);
+    const [j] = await Promise.all([call("overview", {}, true), W ? W.read() : null]);
     current = j;
     render(j);
   }
@@ -276,13 +291,15 @@
     $("cancel").classList.toggle("hidden", !running || !!j.cancel_at_period_end);
     $("resume").classList.toggle("hidden", !running || !j.cancel_at_period_end);
     renderInvoices(j.invoices || []);
-    if (j.status === "pending") {
+    // a person here for Word alone is not asked for a card: a card starts the MCP membership
+    if (j.status === "pending" && !(W && W.only(j))) {
       if (welcome) flash("ok", "Welcome. Add a card to start your " + j.trial_days + "-day free trial. Nothing is charged until it ends.");
       welcome = false;
       if (!embedded) openCardForm();
     } else if (welcome) { welcome = false; flash("ok", "Welcome back."); }
     else if (["past_due", "unpaid", "incomplete"].includes(j.status)) flash("warn", j.standing);
     if (j.blocked) showBlocked(j);
+    if (W) W.draw(j);
   }
 
   // Suspended or ended for a breach of the agreement (scraping): said at the top of the page, on the
