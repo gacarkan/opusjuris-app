@@ -44,6 +44,7 @@ const WORDS = {
   MAIL_OFF: "The invitation was made. Email is not being sent yet: give the person the link yourself.",
   MAIL_FAILED: "The invitation was made, but its email could not be sent. Give the person the link yourself.",
   SUSPENDED: "Your account is suspended while we review unusual use.",
+  TRIAL_ENDED: "Your 7-day trial has ended. Buy tokens to go on. The first purchase is $400.",
 };
 
 const HOLLY = () => ({
@@ -66,9 +67,11 @@ const HOLLY = () => ({
  *  member        "word-only" (no MCP membership: the account carries the add-in's agreement), or the MCP member's kind
  *  mcpSignedUp   whoami's mcp_signed_up, when it is to differ from what `member` says
  *  termsAccepted whoami's terms_accepted; left out, a person who signed up for Word or has it accepted its terms then
- *  cap, capPeriod  the spending limit in dollars (null: none) and what it is counted over ("day", "month", "all") */
+ *  cap, capPeriod  the spending limit in dollars (null: none) and what it is counted over ("day", "month", "all")
+ *  free, trialDays the server's WORD_ADDIN_FREE_TOKENS and WORD_ADDIN_TRIAL_DAYS (0 and 0 unless given: no free token, no trial)
+ *  trial         whoami's trial, where it is to differ from a person who was given no free token */
 function world(over) {
-  const w = Object.assign({ on: true, terms: TERMS_VERSION, buying: true, mail: "sent", refuse: {}, offline: {}, credited: [], bought: [], cap: CAP_USD, capPeriod: "day",
+  const w = Object.assign({ on: true, terms: TERMS_VERSION, buying: true, mail: "sent", refuse: {}, offline: {}, credited: [], bought: [], cap: CAP_USD, capPeriod: "day", free: 0, trialDays: 0,
     inviteToken: "oj_wi_abcdefghijklmnopqrstuvwxyz0123456789", invitedEmail: "gus@zztest.test" }, HOLLY(), JSON.parse(JSON.stringify(over || {})));   // a copy: one test's world is never another's
   return w;
 }
@@ -88,12 +91,25 @@ function walletView(w) {
   if (w.wallet.role === "member") v.holder = w.wallet.holder || "";
   return v;
 }
-// wa.may_use
+// wa.trial: the person's own trial (started when their free tokens were given; bought: anything ever bought into their wallet)
+function trialOf(w) {
+  return Object.assign({ started: false, ends_at: null, days_left: null, ended: false, bought: isHolder(w) && w.purchases > 0, free_tokens: 0, free_left_tokens: 0 }, w.trial || {});
+}
+// wa.trial_days: nothing while no free tokens are given
+const trialDays = (w) => (w.free > 0 ? w.trialDays : 0);
+// wa.may_use; a holder whose trial has ended and who never bought may use nothing (wa.trial_refusal)
 function mayUse(w) {
   if (!hasWord(w)) return [false, WORDS.NO_PRODUCT];
   if (!w.wallet) return [false, WORDS.NO_WALLET];
-  if (w.wallet.role === "member" && w.wallet.out) return [false, WORDS.BUY_TOKENS_SHARED];
+  if (w.wallet.role === "holder") { const t = trialOf(w); return trialDays(w) > 0 && t.ended && !t.bought ? [false, WORDS.TRIAL_ENDED] : [true, ""]; }
+  if (w.wallet.out) return [false, WORDS.BUY_TOKENS_SHARED];
   return [true, ""];
+}
+// wa.enroll: while free tokens are given, registering gives the product and a wallet of their own with nothing in it
+function enroll(w) {
+  if (!(w.free > 0)) return;
+  if (!hasWord(w)) w.products.push("word");
+  if (!w.wallet) w.wallet = { role: "holder", balance_usd: 0, balance_tokens: 0, low: true, out: true };
 }
 // wa.sharing: the holder first, the people on the balance, then anyone removed since who used something
 function sharing(w) {
@@ -112,12 +128,14 @@ function whoami(w) {
     may_use: ok, why_not: why, wallet, low: !!(wallet && wallet.low), low_under_usd: LOW_USD, machines: w.machines, machine_limit: MACHINES, this_machine: false,
     sharing: isHolder(w) ? sharing(w) : null, prices: PRICES, spending: spending(w), favorites: { opinion_jurisdictions: [], statute_jurisdictions: [] },
     buying_open: w.buying, token_usd: TOKEN_USD, first_purchase_usd: FIRST_MIN_USD, purchase_step_usd: STEP_USD,
-    mcp_signed_up: mcpSignedUp(w), first_purchase: !(isHolder(w) && w.purchases > 0), terms_version: w.terms, terms_accepted: termsOk(w) };
+    mcp_signed_up: mcpSignedUp(w), first_purchase: !(isHolder(w) && w.purchases > 0), terms_version: w.terms, terms_accepted: termsOk(w),
+    free_tokens: w.free, trial_days: trialDays(w), trial: trialOf(w) };
 }
 // wa.about, with the route's ok
 function about(w) {
   return Object.assign({ ok: true, on: true, terms_version: w.terms, buying_open: w.buying, token_usd: TOKEN_USD, first_purchase_usd: FIRST_MIN_USD, purchase_step_usd: STEP_USD,
-    max_purchase_usd: MAX_USD, machine_limit: MACHINES, invite_days: INVITE_DAYS, daily_limit_usd: w.cap != null && w.capPeriod === "day" ? w.cap : null,
+    max_purchase_usd: MAX_USD, machine_limit: MACHINES, invite_days: INVITE_DAYS, free_tokens: w.free, trial_days: trialDays(w),
+    daily_limit_usd: w.cap != null && w.capPeriod === "day" ? w.cap : null,
     low_under_usd: LOW_USD, prices: PRICES }, w.about || {});
 }
 // war.usage: the person's own use by machine and kind and day by day; for the holder, the people, each with their computers
@@ -162,10 +180,19 @@ function wordServer(w) {
       case "about": return { json: about(w) };
       case "join":                                                   // war.join, in the order it refuses
         if (!w.terms) return no(WORDS.JOIN_CLOSED, 503);
+        if (w.free > 0 && !("email" in body)) {                      // war._join_signed_in: the person signed in adds Word to their own account
+          if (!signedIn) return no("Sign in again.", 401);
+          const terms = termsCarried(w, body);
+          if (terms) return terms;
+          w.termsAccepted = true;
+          enroll(w);
+          return { json: { ok: true, existing: true, signed_in: true } };
+        }
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(body.email || ""))) return no("Enter a valid email address.");
         if (!String(body.name || "").trim()) return no("Enter your name.");
         if (body.accept_terms !== true || String(body.terms_version || "") !== w.terms) return no(WORDS.JOIN_TERMS);
         w.termsAccepted = true;
+        if (!w.joinedBefore) enroll(w);                                // war.join: only a new person is enrolled here; an account that exists adds Word signed in
         return { json: { ok: true, existing: !!w.joinedBefore } };
     }
     if (!signedIn) return no("Sign in again.", 401);
@@ -249,4 +276,4 @@ function wordServer(w) {
   };
 }
 
-module.exports = { world, wordServer, whoami, about, usage, sharing, termsCarried, WORDS, M1, M2, PRICES };
+module.exports = { world, wordServer, whoami, about, usage, sharing, termsCarried, trialOf, WORDS, M1, M2, PRICES };

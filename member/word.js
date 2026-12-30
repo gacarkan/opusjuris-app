@@ -15,6 +15,14 @@
 // membership), first_purchase (is their next purchase a first one), terms_version and terms_accepted (the Word
 // terms as now shown, and whether they accepted them); and a purchase or an invitation refused with terms_needed
 // brings up the terms to accept, then goes again with the acceptance.
+//
+// A free token and a trial (the owner, 2026-12-30). When the server says free_tokens is above 0 (about and whoami;
+// trial_days beside it, 0 for no end), a person signs up with no card and nothing to pay: join gives them the
+// add-in, their page gives the installer, and the free token is added the first time they sign in from Word on
+// their computer. Their page says how the trial stands from whoami's trial ({ started, ends_at, days_left, ended,
+// bought, free_tokens, free_left_tokens }), and once it has ended with nothing bought it says so in the server's
+// own words (why_not) with the way to buy. A person already signed in adds Word with the same route and no email.
+// With free_tokens at 0, as it is unless the server says otherwise, both pages are as they were.
 (function () {
   "use strict";
 
@@ -32,6 +40,8 @@
     lowUsd: 25,                        // under this the page says the balance is low
     machines: 2,                       // computers for each person
     inviteDays: 14,                    // how long an invitation's link works
+    freeTokens: 0,                     // tokens a new person is given to try it (0: none; only the server turns this on)
+    trialDays: 0,                      // how long they may be used, in days (0: no end)
     ai: { label: "AI tools in Word", price: "By use, at the Opus Juris desktop app's rates" },
     priced: [                          // tokens for one call
       { kind: "validate", label: "Citation validation", tokens: 0.01, unit: "a call" },
@@ -109,10 +119,29 @@
     if (free) rows.push([free.charAt(0).toUpperCase() + free.slice(1), "Free"]);
     return rows;
   }
-  function ruleLines() {
+  // What a person is told before they sign up while a free token is given, from the server's two numbers.
+  const days = (n) => n + (n === 1 ? " day" : " days");
+  const freeTokens = () => tokens(R.freeTokens).replace(/ (tokens?)$/, " free $1");     // "1 free token"
+  function trialLines() {
+    if (!(R.freeTokens > 0)) return [];
+    const t = R.trialDays, one = R.freeTokens <= 1, first = whole(least(true));
     return [
-      "Tokens do not expire.",
-      "Unused tokens are refunded when you ask by email at " + R.mail + ".",
+      "No monthly fee.",
+      "No card is needed to start.",
+      "You get " + freeTokens() + (t ? " and " + days(t) : "") + " to try it.",
+      t ? "The trial starts the first time you sign in from Word on your computer." :
+        (one ? "It is" : "They are") + " added the first time you sign in from Word on your computer.",
+      (one ? "The free token is" : "The free tokens are") + " given once for each person and once for each computer.",
+      (t ? "After " + days(t) : one ? "When it is used up" : "When they are used up") + ", you buy tokens to go on. The first purchase is at least " + first + ".",
+      t ? "What is left of the free " + (one ? "token" : "tokens") + " ends with the trial." : "",
+    ].filter(Boolean);
+  }
+  function ruleLines() {
+    const free = R.freeTokens > 0;
+    return [
+      free ? "Tokens you buy do not expire." : "Tokens do not expire.",
+      free ? "Unused tokens you bought are refunded when you ask by email at " + R.mail + ". A free token is not refunded." :
+        "Unused tokens are refunded when you ask by email at " + R.mail + ".",
       R.dayLimitUsd ? "Each person may spend up to " + whole(R.dayLimitUsd) + " a day. To raise the limit, write to " + R.mail + "." : "",
       count(R.machines) + " computers for each person.",
       "You may share your tokens: each person you add signs in with their own account.",
@@ -121,7 +150,8 @@
     ].filter(Boolean);
   }
   // limit: the person's own daily limit, when they have one
-  const refundLine = (limit) => "Tokens do not expire. For a refund of unused tokens" + (limit ? ", or to raise your daily limit of " + whole(limit) : "") +
+  const refundLine = (limit) => (R.freeTokens > 0 ? "Tokens you buy do not expire. A free token is not refunded. For a refund of unused tokens you bought" :
+    "Tokens do not expire. For a refund of unused tokens") + (limit ? ", or to raise your daily limit of " + whole(limit) : "") +
     ', write to <a href="mailto:' + esc(R.mail) + '">' + esc(R.mail) + "</a>.";
   // The installer's steps; the first names the file the download gives (the server's address ends in it).
   function installSteps(url) {
@@ -134,6 +164,7 @@
     const take = (to, v) => { if (Number.isFinite(Number(v)) && Number(v) > 0) R[to] = Number(v); };
     take("tokenUsd", j.token_usd); take("firstUsd", j.first_purchase_usd); take("stepUsd", j.purchase_step_usd); take("maxUsd", j.max_purchase_usd);
     take("machines", j.machine_limit); take("inviteDays", j.invite_days); take("lowUsd", j.low_under_usd);
+    learnTrial(j);
     // the daily limit: a number, or null when the server has none (the limit is off, or is not counted by the day)
     if ("daily_limit_usd" in j) R.dayLimitUsd = Number.isFinite(Number(j.daily_limit_usd)) && Number(j.daily_limit_usd) > 0 ? Number(j.daily_limit_usd) : null;
     const prices = j.prices && typeof j.prices === "object" ? j.prices : null;
@@ -147,6 +178,14 @@
     nowFree.forEach((p) => R.free.push({ kinds: [p.kind], label: p.label.charAt(0).toLowerCase() + p.label.slice(1) }));
   }
 
+  // The free token and the trial are the server's alone to turn on: its numbers, or none.
+  function learnTrial(j) {
+    if (!j || !("free_tokens" in j)) return;
+    const n = Number(j.free_tokens), d = Number(j.trial_days);
+    R.freeTokens = Number.isFinite(n) && n > 0 ? n : 0;
+    R.trialDays = R.freeTokens && Number.isInteger(d) && d > 0 ? d : 0;
+  }
+
   // What the page says when the server gives no words of its own.
   const UNREACHED = "The accounts service could not be reached. Try again in a moment.";
   const FAILED = "Something went wrong. Please try again.";
@@ -155,6 +194,7 @@
   const TERMS_WAIT = "Buying tokens is closed until the " + R.terms.name + " are published here.";
   const NOT_OPEN = "Sign-up for " + R.name + " is not open yet.";
   const PAY_CLOSED = "Buying tokens is not open yet.";
+  const PAY_SOON = "Buying tokens is not open yet. It opens soon.";
   const AGREE = "Read and accept the " + R.terms.name + " to continue.";
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -165,6 +205,7 @@
     const state = { on: false, terms: "", join: false, buying: false, who: null, usage: null, download: null, error: "", done: null };
     const view = { amount: 0, open: false, agreed: false, needTerms: false, inviteForm: false, link: "", said: {}, busy: "" };
     let over = null;      // the member's overview, as member.js last read it
+    const freeOn = () => R.freeTokens > 0;      // the server gives a free token: signing up needs no purchase
     let top = null, end = null, title = "", tab = "";
 
     // what the address asked for, read before anything changes it
@@ -292,26 +333,31 @@
     let joined = false, nextWas = "";
     const want = () => { const r = joined ? document.querySelector('input[name="word-want"]:checked') : null; return r ? r.value : "mcp"; };
     function mountJoin() {
-      if (!state.join || !state.buying) return;      // nobody can sign up yet: the page stays the MCP's alone
+      if (!state.join || !(state.buying || freeOn())) return;      // nobody can sign up yet: the page stays the MCP's alone
+      const free = freeOn();                          // a free token: nothing is bought on the way in
       const form = $("form-start"), pitch = document.querySelector(".pitch"), agree = $("agree").closest(".field");
       const price = $("price").textContent, trial = $("trial").textContent;
       const option = (value, name, words) => '<label class="choice"><input type="radio" name="word-want" value="' + value + '"' + (value === "mcp" ? " checked" : "") +
         "> <span><b>" + esc(name) + "</b><span>" + esc(words) + "</span></span></label>";
       form.querySelector("h2").insertAdjacentHTML("afterend", '<fieldset class="choices" id="word-want"><legend>What would you like?</legend>' +
         option("mcp", "MCP membership", "Research, validation and drafting in Claude or ChatGPT. " + price + " a month after a " + trial + "-day free trial.") +
-        option("word", R.name, "The add-in for Microsoft Word. No monthly fee: you prepay tokens and pay for what you use.") +
+        option("word", R.name, free ? "The add-in for Microsoft Word. No monthly fee. " + trialLines()[2] :
+          "The add-in for Microsoft Word. No monthly fee: you prepay tokens and pay for what you use.") +
         option("both", "Both", "The MCP membership and " + R.name + ". Each is paid for on its own.") + "</fieldset>");
-      agree.insertAdjacentHTML("beforebegin", chooser(true));
+      if (!free) agree.insertAdjacentHTML("beforebegin", chooser(true));
       agree.insertAdjacentHTML("afterend", termsField());
-      pitch.insertAdjacentHTML("beforeend", '<div id="word-pitch"><p class="name">' + esc(R.name) + '</p><h1 id="word-pitch-title">Pay only for what you use.</h1>' +
-        '<p class="then">No monthly fee. You prepay tokens, and they do not expire.</p>' + priceTable() +
-        '<ul class="ticks">' + ruleLines().map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul></div>");
+      const list = (lines, id) => '<ul class="ticks"' + (id ? ' id="' + id + '"' : "") + ">" + lines.map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul>";
+      pitch.insertAdjacentHTML("beforeend", '<div id="word-pitch"><p class="name">' + esc(R.name) + "</p>" + (free ?
+        '<h1 id="word-pitch-title">' + esc(R.trialDays ? "Try it for " + days(R.trialDays) + "." : "Try it with " + freeTokens() + ".") + "</h1>" +
+        '<p class="then">' + esc(trialLines().slice(0, 2).join(" ")) + "</p>" + list(trialLines().slice(2), "word-trial") :
+        '<h1 id="word-pitch-title">Pay only for what you use.</h1><p class="then">No monthly fee. You prepay tokens, and they do not expire.</p>') +
+        priceTable() + list(ruleLines()) + "</div>");
       nextWas = form.querySelector(".next").textContent;
       joined = true;
       const first = document.querySelector('input[name="word-want"][value="' + (forWhat === "word" || forWhat === "both" ? forWhat : "mcp") + '"]');
       if (first) first.checked = true;
       $("word-want").addEventListener("change", applyWant);
-      $("word-amount-field").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b) step(b.dataset.act === "less" ? -1 : 1); });
+      if ($("word-amount-field")) $("word-amount-field").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b) step(b.dataset.act === "less" ? -1 : 1); });
       applyWant();
     }
     function applyWant() {
@@ -323,12 +369,15 @@
       $("more-areas").hidden = !mcp;
       [...pitch.children].forEach((el) => { if (el.id !== "word-pitch") el.hidden = !mcp; });
       // Word's
-      $("word-amount-field").hidden = !word;
+      if ($("word-amount-field")) $("word-amount-field").hidden = !word;
       $("word-agree-field").hidden = !word;
       $("word-pitch").hidden = !word;
       $("word-pitch-title").hidden = w !== "word";
-      form.querySelector(".next").textContent = w === "mcp" ? nextWas : w === "word" ? "Next, we email you a code. Then you pay on our payment processor's page." :
-        "Next, we email you a code. Then you pay for your tokens, and your trial starts when you add a card.";
+      const next = freeOn() ? ["Next, we email you a code. Then your account page gives you the installer. No card is needed.",
+        "Next, we email you a code. Your MCP trial starts when you add a card. " + R.name + " needs no card to start."] :
+        ["Next, we email you a code. Then you pay on our payment processor's page.",
+          "Next, we email you a code. Then you pay for your tokens, and your trial starts when you add a card."];
+      form.querySelector(".next").textContent = w === "mcp" ? nextWas : next[w === "word" ? 0 : 1];
       showAmount();
     }
     // A member already signed in who opens the Join page: "" sends them to their page as always, "#word" to the
@@ -340,12 +389,27 @@
       if (mail && !$("email").value) $("email").value = mail;
       return null;
     }
-    // After the code on the Join page, for Word or both: straight to the payment page.
+    // After the code on the Join page, for Word or both: straight to the payment page. While a free token is
+    // given there is nothing to pay: on to their own page, which has the installer. (For both, the MCP's
+    // registration made the account; Word is added to it now that the person is signed in.)
     async function pay() {
       const b = $("verify");
       b.disabled = true; b.classList.add("busy");
       let said = $("word-status");
       if (!said) { $("form-code").insertAdjacentHTML("beforeend", '<p class="next" id="word-status" role="status"></p>'); said = $("word-status"); }
+      if (freeOn()) {
+        const both = want() === "both";
+        said.textContent = "Taking you to your account page.";
+        let note = "";
+        if (both) {
+          try { await call("join", { accept_terms: true, terms_version: state.terms }, true); }
+          catch (e) { note = e.message === "expired" ? "" : e.message; }
+        }
+        keep("oj-word-note", note);
+        keep("oj-word-new", note || both ? "" : "1");
+        api.go(both && !note ? "../member/#welcome" : "../member/#word");
+        return;
+      }
       said.textContent = "Taking you to the payment page.";
       try { await buy(view.amount, true); }
       catch (e) {
@@ -420,10 +484,11 @@
       if (!(await ready)) return;
       if (wordStep) {
         wordStep = false; view.open = true; view.show = true;
-        const note = kept("oj-word-note"), amount = Number(kept("oj-word-amount"));
-        keep("oj-word-note", ""); keep("oj-word-amount", "");
+        const note = kept("oj-word-note"), amount = Number(kept("oj-word-amount")), fresh = kept("oj-word-new");
+        keep("oj-word-note", ""); keep("oj-word-amount", ""); keep("oj-word-new", "");
         if (amount) view.amount = amount;
         if (note) ctx.flash("bad", note);
+        else if (fresh && freeOn()) ctx.flash("ok", "You are signed up for " + R.name + ". Download the installer below, then sign in from Word.");
         cleanAddress();
       }
       if (paid) {
@@ -457,6 +522,7 @@
       // the terms' version as the server names it now (what anyone is told about the product may be a minute old)
       const named = typeof state.who.terms_version === "string" ? state.who.terms_version.trim() : state.terms;
       if (named !== state.terms) { state.terms = named; await checkTerms(); }
+      learnTrial(state.who);        // the free token and the trial, as the server names them now
       if (state.who.terms_accepted === true) view.needTerms = false;
       if (hasWord()) {
         const got = await Promise.all([call("usage", {}, true).catch(() => null), call("download", {}, true).catch((e) => ({ why: e.message === "expired" ? "" : e.message }))]);
@@ -492,6 +558,14 @@
     function stepCard(heading, open) {
       const head = '<section class="card" id="word-add"><div class="head"><div><h2 id="word-add-title">' + esc(heading) + '</h2><div class="sub">The Opus Juris tools inside Microsoft Word. No monthly fee: you prepay tokens and pay for what you use.</div></div></div>';
       if (!state.join) return head + '<p class="sub" id="word-closed">' + esc(NOT_OPEN) + "</p></section>";
+      if (freeOn()) {
+        // a free token is given: nothing to buy and no card. The step adds Word to the account they are signed in to.
+        if (!open) return head + '<button type="button" class="btn quiet" data-act="open">Add ' + esc(R.name) + "</button></section>";
+        const agree = mustAgree(), items = (lines) => lines.map((l) => "<li>" + esc(l) + "</li>").join("");
+        return head + '<ul class="includes" id="word-trial">' + items(trialLines()) + "</ul>" + priceTable() + '<ul class="includes">' + items(ruleLines()) + "</ul>" +
+          (agree ? termsField("word-accept") : "") +
+          '<div class="areas-foot"><button type="button" class="btn" data-act="start"' + (agree ? ' data-agree="1"' : "") + ">Get " + esc(R.name) + "</button>" + said("word-said") + "</div></section>";
+      }
       if (!state.buying) return head + '<p class="sub" id="word-closed">' + esc(PAY_CLOSED) + "</p></section>";
       if (!open) return head + '<button type="button" class="btn quiet" data-act="open">Add ' + esc(R.name) + "</button></section>";
       const agree = mustAgree();        // a person who accepted the terms when they signed up is not asked again
@@ -507,14 +581,30 @@
       const out = !!(w && w.out), low = !!(w && w.low) && !out;
       const capped = Number.isFinite(Number(spend.limit_usd)) && spend.limit_usd !== null && num(spend.spent_usd) >= num(spend.limit_usd);
       const lowUnder = Number.isFinite(Number(who.low_under_usd)) ? Number(who.low_under_usd) : R.lowUsd;
+      // The free token and the trial, for the holder of a balance of their own (the server's word: whoami's trial).
+      const t = holder && freeOn() && w && who.trial && typeof who.trial === "object" ? who.trial : null;
+      const waiting = !!t && !t.started && !t.bought;                  // signed up, and not given the free token yet
+      const signedIn = (who.machines || []).length > 0;                // they have signed in from Word: a computer of theirs is registered
+      const trying = !!t && t.started === true && !t.ended;            // the free token is theirs to use
+      const ended = !!t && t.ended === true && !t.bought && who.may_use === false;     // the trial is over and nothing was bought: no tool until they buy
+      const one = R.freeTokens <= 1, left = Math.max(0, Math.round(num(t && t.days_left)));
       const notes = [];
       if (!w) notes.push(["warn", who.why_not || "You have no balance yet. Buy tokens to start."]);
+      else if (ended) notes.push(["bad", who.why_not || "Your trial has ended. Buy tokens to go on."]);
+      else if (waiting && out && signedIn) notes.push(["warn", one ? "No free token has been added. One is added when you sign in from Word on a computer that has not had one." :
+        "No free tokens have been added. They are added when you sign in from Word on a computer that has not had them."]);
+      else if (waiting && out) notes.push(["ok", "Your " + (one ? "free token is" : "free tokens are") + " added the first time you sign in from Word on your computer." +
+        (R.trialDays ? " Your " + R.trialDays + "-day trial starts then." : "")]);
       else if (out) notes.push(["bad", holder ? "Your balance is used up. The charged tools in Word are off until you buy tokens. Reading and the free checks still work." :
         "The balance you use is used up. Ask " + owner + " to buy tokens. Reading and the free checks still work."]);
       else if (low) notes.push(["warn", holder ? "Your balance is low: under " + whole(lowUnder) + ". Buy tokens so your work in Word is not stopped." :
         "The balance you use is low: under " + whole(lowUnder) + ". Ask " + owner + " to buy tokens."]);
       if (capped) notes.push(["warn", "You have reached your spending limit for " + ({ month: "this month", all: "now" }[spend.period] || "today") + ". To raise it, write to " + R.mail + "."]);
+      if (trying && t.ends_at) notes.push(["ok", "Your trial has " + days(left) + " left. It ends on " + date(t.ends_at) + ". What is left of your free " +
+        (one ? "token" : "tokens") + " ends then." + (t.bought ? "" : " After that, you buy tokens to go on.")]);
       const facts = [];
+      if (trying) facts.push([one ? "Free token left" : "Free tokens left", tokens(t.free_left_tokens)]);
+      if (trying && t.ends_at) facts.push(["Trial", days(left) + " left"]);
       if (spend.spent_usd != null) facts.push([{ month: "Spent this month", all: "Spent so far" }[spend.period] || "Spent today",
         charge(spend.spent_usd) + (spend.limit_usd != null ? " of " + whole(spend.limit_usd) : "")]);
       facts.push(["Computers", ((who.machines || []).length) + " of " + (who.machine_limit || R.machines)]);
@@ -522,7 +612,7 @@
       if (!holder) facts.push(["Tokens bought by", owner]);
       let buying;
       if (!holder) buying = '<p class="sub" id="word-no-buy">Only ' + esc(owner) + " buys tokens for this balance.</p>";
-      else if (who.buying_open === false) buying = '<p class="sub" id="word-no-buy">' + esc(PAY_CLOSED) + "</p>";
+      else if (who.buying_open === false) buying = '<p class="sub" id="word-no-buy">' + esc(freeOn() ? PAY_SOON : PAY_CLOSED) + "</p>";
       else if (mustAgree() && !state.join) buying = '<p class="sub" id="word-no-buy">' + esc(TERMS_WAIT) + "</p>";
       else {
         // the terms as now shown are asked for with the purchase when the person has not accepted them (a new version, or never)
@@ -534,8 +624,9 @@
       const dl = state.download || {};
       return '<section class="card" id="word-card"><div class="head"><div><h2 id="word-card-title">' + esc(R.name) + '</h2><div class="sub" id="word-whose">' +
         esc(holder ? "Your prepaid tokens for the Word add-in. No monthly fee." : "You use " + owner + "'s tokens.") + "</div></div>" +
-        tag(!w || out ? "No tokens" : low ? "Low balance" : "Ready", !w || out ? "bad" : low ? "warn" : "ok") + "</div>" +
-        notes.map((n) => '<div class="banner ' + n[0] + ' word-note" role="status">' + esc(n[1]) + "</div>").join("") +
+        (ended ? tag("Trial ended", "bad") : waiting && out && !signedIn ? tag("Not started", "warn") : trying && !t.bought && !out && !low ? tag("On trial", "ok") :
+          tag(!w || out ? "No tokens" : low ? "Low balance" : "Ready", !w || out ? "bad" : low ? "warn" : "ok")) + "</div>" +
+        notes.map((n, i) => '<div class="banner ' + n[0] + ' word-note" id="word-note-' + (i + 1) + '" role="status">' + esc(n[1]) + "</div>").join("") +
         '<div class="plan" id="word-balance"><b>' + esc(dollars(w ? w.balance_usd : 0)) + '</b> <span class="sub">(' + esc(tokens(w ? w.balance_tokens : 0)) + ")</span></div>" +
         '<div class="facts">' + facts.map((f) => "<div><span>" + esc(f[0]) + "</span>" + esc(f[1]) + "</div>").join("") + "</div>" +
         buying + (state.done ? "" : install(dl.url, dl.why)) +
@@ -648,7 +739,7 @@
       } else if (alone && !invite && !state.done) parts.push(stepCard(R.name, true));
       top.innerHTML = parts.join("");
       let last = "";
-      if (!state.error && !has && !alone && state.join && state.buying && !invite) last = stepCard("Add " + R.name, view.open);
+      if (!state.error && !has && !alone && state.join && (state.buying || freeOn()) && !invite) last = stepCard("Add " + R.name, view.open);
       else if (alone) last = '<section class="card" id="word-add-mcp"><div class="head"><div><h2>MCP membership</h2><div class="sub">Opus Juris research, validation and drafting in Claude or ChatGPT, for a monthly fee after a free trial. It is separate from ' +
         esc(R.name) + '.</div></div></div><a class="btn quiet" href="../join/?for=mcp">Add the MCP membership</a></section>';
       end.innerHTML = last;
@@ -693,6 +784,23 @@
         catch (err) {
           b.disabled = false; b.classList.remove("busy");
           // the terms are not accepted yet (the server says so): they are shown with the purchase, which then goes again with the acceptance
+          if (await termsAsked(err)) { view.said["word-said"] = err.message; redraw(); if ($("word-accept")) ui.focus($("word-accept")); return; }
+          await failed(err, "word-said");
+        }
+        return;
+      }
+      if (act === "start") {
+        // Word added to the account they are signed in to, with the terms when they are still to accept: no purchase
+        const agreeing = b.dataset.agree === "1";
+        if (agreeing && !agreed()) return;
+        say("word-said", "");
+        b.disabled = true; b.classList.add("busy");
+        try {
+          await call("join", agreeing ? { accept_terms: true, terms_version: state.terms } : {}, true);
+          ctx.flash("ok", R.name + " was added. Download the installer below, then sign in from Word.");
+          await ctx.refresh();
+        } catch (err) {
+          b.disabled = false; b.classList.remove("busy");
           if (await termsAsked(err)) { view.said["word-said"] = err.message; redraw(); if ($("word-accept")) ui.focus($("word-accept")); return; }
           await failed(err, "word-said");
         }
@@ -755,6 +863,6 @@
   }
 
   // go(): the one place the page leaves for another address (the payment page, or the member's page).
-  const api = { start, rules: R, amountOf, least, most, priceRows, ruleLines, installSteps, format: { dollars, charge, whole, tokens, balanceLine, used }, go(url) { location.href = url; } };
+  const api = { start, rules: R, amountOf, least, most, priceRows, ruleLines, trialLines, installSteps, format: { dollars, charge, whole, tokens, balanceLine, used }, go(url) { location.href = url; } };
   window.OJWord = api;
 })();

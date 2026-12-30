@@ -155,3 +155,48 @@ test("every refusal the stub words is in the server's own words, and every route
   assert.match(fn(ROUTES, "buy"), /success_url=wa\.paid_link\(S\.PORTAL_URL\), cancel_url=wa\.paid_link\(S\.PORTAL_URL, "cancel"\)/);
   assert.match(fn(ROUTES, "buy_done"), /re\.match\(r"\^cs_\[A-Za-z0-9_\]\+\$", sid\)/);
 });
+
+test("the free token and the trial: what the stub answers is what the server answers", { skip }, () => {
+  // who am I and what anyone may know carry the two numbers; who am I carries the person's own trial, with wa.trial's keys
+  assert.match(fn(ROUTES, "whoami"), /"free_tokens": float\(wa\.free_tokens\(\)\), "trial_days": wa\.trial_days\(\), "trial": wa\.trial\(db, m\["id"\]\)/);
+  assert.match(fn(RULES, "about"), /"free_tokens": float\(free_tokens\(\)\), "trial_days": trial_days\(\)/);
+  assert.deepStrictEqual(keys(S.trialOf(HOLLY())), keysIn(returned(fn(RULES, "trial"))));
+  assert.deepStrictEqual(keys(S.whoami(HOLLY()).trial), keysIn(returned(fn(RULES, "trial"))));
+  assert.deepStrictEqual([S.about(HOLLY()).free_tokens, S.about(HOLLY()).trial_days, S.whoami(HOLLY()).free_tokens, S.whoami(HOLLY()).trial_days], [0, 0, 0, 0], "off unless the world says otherwise");
+  // the trial's days mean nothing while no free tokens are given
+  assert.match(fn(RULES, "trial_days"), /if free_tokens\(\) <= 0:\n\s+return 0/);
+  assert.strictEqual(S.about(S.world({ free: 0, trialDays: 7 })).trial_days, 0);
+  assert.strictEqual(S.about(S.world({ free: 1, trialDays: 7 })).trial_days, 7);
+  // a holder whose trial has ended and who never bought may not use it, in the server's words; anyone else as before
+  assert.match(fn(RULES, "trial_refusal"), /if role != "holder" or trial_days\(\) <= 0:\n\s+return None/);
+  // stopped: the trial over and nothing bought; or signed in from Word on a computer that has had its trial, and nothing bought
+  assert.match(fn(RULES, "trial_refusal"), /if a\["bought"\]:\n\s+return None\n\s+if a\["ended"\]:\n\s+return trial_ended_words\(\)/);
+  assert.match(fn(RULES, "trial_refusal"), /if not a\["started"\] and db\.machines\(w\["holder_member_id"\]\):\n\s+return TRIAL_USED % FIRST_MIN_USD/);
+  assert.match(fn(RULES, "trial_ended_words"), /return TRIAL_ENDED % \(trial_days\(\), FIRST_MIN_USD\)/);
+  const over = { free: 1, trialDays: 7, purchases: 0, trial: { started: true, ended: true, days_left: 0 } };
+  const me = S.whoami(S.world(over));
+  assert.deepStrictEqual([me.may_use, me.why_not], [false, said(RULES, "TRIAL_ENDED").replace("%d", "7").replace("%d", constant(RULES, "FIRST_MIN_USD"))]);
+  assert.strictEqual(S.whoami(S.world(Object.assign({}, over, { purchases: 1 }))).may_use, true, "they bought once");
+  assert.strictEqual(S.whoami(S.world(Object.assign({}, over, { free: 0 }))).may_use, true, "no free tokens given: no trial is counted");
+  assert.strictEqual(S.whoami(S.world(Object.assign({}, over, { wallet: { role: "member", holder: "Holly Holder", balance_usd: 10, balance_tokens: 0.2, low: true, out: false } }))).may_use, true,
+    "someone drawing on another's balance is never stopped by the trial");
+  // registering gives the add-in only while free tokens are given; by session only when no email is named
+  assert.match(fn(ROUTES, "join"), /if wa\.free_tokens\(\) > 0 and "email" not in b:\n\s+return _join_signed_in\(b, ip\)/);
+  assert.match(fn(ROUTES, "_join_signed_in"), /wa\.terms_carried\(db, m\["id"\], b\.get\("accept_terms"\), b\.get\("terms_version"\)\)/);
+  assert.match(fn(ROUTES, "_join_signed_in"), /return S\.out\(\{"ok": True, "existing": True, "signed_in": True\}\)/);
+  assert.match(fn(RULES, "enroll"), /if free_tokens\(\) <= 0:\n\s+return False/);
+  assert.match(fn(RULES, "enroll"), /db\.add_product\(m\["id"\], PRODUCT, FREE_SOURCE\)\n\s+db\.make_wallet\(m\["id"\]\)/);
+  const signed = { Authorization: "Bearer tok-nora@zztest.test" }, who = { email: "nora@zztest.test" };
+  const fresh = () => S.world({ free: 1, trialDays: 7, products: [], wallet: null, purchases: 0, termsAccepted: false });
+  let w = fresh();
+  assert.deepStrictEqual(S.wordServer(w)("/api/addin/join", { accept_terms: true, terms_version: w.terms }, signed, who).json, { ok: true, existing: true, signed_in: true });
+  assert.deepStrictEqual([w.products, w.wallet.balance_tokens, w.wallet.out], [["word"], 0, true]);
+  w = fresh();
+  assert.strictEqual(S.wordServer(w)("/api/addin/join", {}, signed, who).json.terms_needed, true);
+  assert.strictEqual(S.wordServer(w)("/api/addin/join", { accept_terms: true, terms_version: w.terms }, {}, {}).status, 401);
+  assert.deepStrictEqual(w.products, []);
+  w = fresh(); w.free = 0;
+  assert.strictEqual(S.wordServer(w)("/api/addin/join", { accept_terms: true, terms_version: w.terms }, signed, who).status, 400, "with no free tokens a request with no email is a sign-up with a bad address");
+  assert.deepStrictEqual(S.wordServer(w)("/api/addin/join", { email: "nora@zztest.test", name: "Nora", accept_terms: true, terms_version: w.terms }, {}, {}).json, { ok: true, existing: false });
+  assert.deepStrictEqual(w.products, [], "and registering gives no add-in");
+});

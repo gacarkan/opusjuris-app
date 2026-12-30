@@ -57,19 +57,23 @@ test("no em or en dash in anything the pages draw for Word", async () => {
   }
 });
 
-test("the terms draft is one file, marked DRAFT, and says what the script's rules say", async () => {
+test("the terms are one file, in force under a dated version, and say what the script's rules say", async () => {
   const h = await open({ page: "join", server: wordServer(world(NOBODY)) });
   const R = h.window.OJWord.rules, F = h.window.OJWord.format;
   const text = TERMS_FILE.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
-  assert.match(TERMS_FILE, /DRAFT for the owner's review/);
-  assert.match(TERMS_VERSION, /^DRAFT/, "a draft is not a version the server names, so nobody is asked to accept it");
+  assert.doesNotMatch(TERMS_FILE, /DRAFT/, "the approved text, with no draft marking left (the owner, 2026-12-30: 'the draft is good')");
+  assert.match(TERMS_VERSION, /^20\d\d-\d\d-\d\d$/, "a dated version: the one the server names and each person's acceptance records");
+  // the free trial (the owner, 2026-12-30): a token and 7 days, then the first purchase; the free token is never refunded
+  const plain = TERMS_FILE.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const words of ["receives 1 free token and a 7-day trial", "No card is needed to start", "One free trial is given for each person and for each computer",
+    "At the end of the trial you must buy tokens to keep using Opus Juris Word", "The free token is not refunded"]) assert.ok(plain.includes(words), "the terms say: " + words);
   assert.ok(TERMS_FILE.includes('<span id="v">' + TERMS_VERSION + "</span>"), "the version shown is the version the pages compare");
   const says = (words) => assert.ok(text.includes(words), "the terms say: " + words);
   says("One token is " + F.whole(R.tokenUsd));
   says("at least " + F.whole(R.firstUsd) + " (" + F.tokens(R.firstUsd / R.tokenUsd) + ")");
   says("in steps of " + F.whole(R.stepUsd) + " (" + F.tokens(R.stepUsd / R.tokenUsd) + ")");
-  says("Tokens do not expire.");
-  says("Unused tokens are refunded on written request");
+  says("Tokens you buy do not expire.");
+  says("Unused tokens you bought are refunded on written request");
   says(R.mail);
   says("up to " + F.whole(R.dayLimitUsd) + " in one day");
   says("on two computers");
