@@ -235,23 +235,24 @@ async function ojFormatCheck() {
 
 // The tools on the home screen: the app's, and the two viewers.
 function toolTilesHtml() {
-  var tile = function (key, title, icon) {
-    return '<button class="tool-tile" type="button" data-screen="' + key + '">' +
+  // title: the short name on the button; full: what it stands for, in the hover text
+  var tile = function (key, title, icon, full) {
+    return '<button class="tool-tile" type="button" data-screen="' + key + '"' + (full ? ' title="' + esc(full) + '"' : "") + ">" +
       '<span class="tool-tile-ic">' + (icon || menuIcon(key)) + "</span>" +
       '<span class="tool-tile-label">' + esc(title) + "</span></button>";
   };
   var scales = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 21h14"/><path d="M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg>';
   return '<div class="tool-tiles">' +
     tile("analysis", "Analysis") +
-    tile("citations", "Citation") +
+    tile("citations", "Citations") +
     '<button class="tool-tile" type="button" data-action="shortform" data-tooltip="Short form repeat citations in the document">' +
       '<span class="tool-tile-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="13" y2="12"/><line x1="4" y1="17" x2="9" y2="17"/></svg></span>' +
       '<span class="tool-tile-label">Short Form</span></button>' +
-    tile("toa", "Table of Authorities") +
+    tile("toa", "ToA", null, "Table of Authorities") +
     tile("opinions", "Opinions", scales) +
-    tile("statutes", "Statutes & Rules", menuIcon("statuteLibrary")) +
-    tile("quotes", "Quotation Check", '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h4v4c0 2-1 4-4 5"/><path d="M14 7h4v4c0 2-1 4-4 5"/></svg>') +
-    tile("privacy", "Sharing & Privacy") +
+    tile("statutes", "Statutes", menuIcon("statuteLibrary"), "Statutes & Rules") +
+    tile("quotes", "Quotations", '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h4v4c0 2-1 4-4 5"/><path d="M14 7h4v4c0 2-1 4-4 5"/></svg>', "Quotation Check") +
+    tile("privacy", "Privacy", null, "Sharing & Privacy") +
     "</div>";
 }
 
@@ -270,7 +271,7 @@ async function ojEnter() {
 // Nothing of one person's work stays in the pane for the next.
 function ojLeave() {
   convo = []; _chatAnchorSel = null;
-  lastCiteResult = null; lastCiteValidatedText = null; citeItems = []; citeFixes = {}; lastRedactItems = null; ojToaText = null;
+  lastCiteResult = null; lastCiteValidatedText = null; citeItems = []; citeFixes = {}; lastRedactItems = null; _toaText = null; _quotes = null; _quotesText = null;
   _an.seq++;
   _an.acc = ""; _an.scope = null; _an.note = ""; _an.running = false; _an.done = false; _an.failed = ""; _an.sig = ""; _an.at = 0; _an.by = ""; _an.changed = false; _an.top = 0;
   docState = { loaded: false, state: {}, by: "", at: "", me: "" };
@@ -284,44 +285,13 @@ async function boot() {
   window.OJShell.start({ enter: ojEnter, leave: ojLeave });
 }
 
-// A screen's note at the right of its header ("Document changed since ..."): shown only while that screen is the
-// one open, so a check that finishes late never writes on another screen's header.
-function ojHeadNote(screen, on, words, tip) {
-  if (curScreen !== screen) return;
-  var n = el("ojHeadNote");
-  if (!n) return;
-  n.textContent = on ? String(words || "") : "";
-  if (tip) n.title = tip; else n.removeAttribute("title");
-  n.hidden = !on;
-}
-
-// The table of authorities: the document as it stood when the table was last made or refreshed while the pane
-// was open, to say when it has changed since. A table made in an earlier sitting is not known here.
-var ojToaText = null, ojToaTimer = null;
-async function ojToaMade() {
-  try { ojToaText = String(await analysisDocText() || "").trim(); } catch (_) { ojToaText = null; }
-  ojHeadNote("toa", false);
-}
-async function ojToaCheck() {
-  if (ojToaText == null || curScreen !== "toa") return;
-  try {
-    var now = String(await analysisDocText() || "").trim();
-    ojHeadNote("toa", now !== ojToaText, "Document changed since the table was made", "Press Regenerate, or Refresh page numbers");
-  } catch (_) {}
-}
-function ojToaSchedule() {
-  if (ojToaText == null || curScreen !== "toa") return;
-  clearTimeout(ojToaTimer);
-  ojToaTimer = setTimeout(ojToaCheck, 1000);
-}
-
 // What the pane's other scripts (the shell, the viewers) may use of it.
 window.OJPane = {
   el: el, esc: esc, toast: toast, flashEl: flashEl, icon: paneIcon, ghost: paneGhost, unghost: paneUnghost, selects: paneSelects,
   screens: SCREENS, showScreen: showScreen, current: function () { return curScreen; },
   copy: copyToClipboard, citeMode: function () { return activeCiteMode(); },
   refusalHtml: function (e) { return window.OJShell.refusalHtml(e); },
-  docText: analysisDocText, context: captureContext, applyEdit: anApplyEdit, headNote: ojHeadNote,
+  docText: analysisDocText, context: captureContext, applyEdit: anApplyEdit, headNote: headNote,
   goTo: function (text) { return jumpToCitation(text); },
   openCitation: openCitationExternal,
   // for the tests

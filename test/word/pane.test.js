@@ -48,7 +48,7 @@ test("Sign in on that screen goes through the dialog, registers the machine and 
 test("the home screen has the tools of the product and nothing that is out of it", async () => {
   const p = await h.signedIn();
   const tiles = [...p.doc.querySelectorAll(".tool-tile-label")].map((x) => x.textContent);
-  assert.deepStrictEqual(tiles, ["Analysis", "Citation", "Short Form", "Table of Authorities", "Opinions", "Statutes & Rules", "Quotation Check", "Sharing & Privacy"]);
+  assert.deepStrictEqual(tiles, ["Analysis", "Citations", "Short Form", "ToA", "Opinions", "Statutes", "Quotations", "Privacy"]);
   for (const id of ["snipInsQuery", "snipInsBtn", "selSaveSnip", "attachBtn", "fileInput", "attachRow", "openAppBtn", "finalizeBtn", "sendBackBtn"]) assert.strictEqual(p.$(id), null, id);
   assert.ok(p.$("chatInput") && p.$("spellBtn") && p.$("modeBtn"), "the assistant's box, Proofread and the edit mode are there");
   p.win.OJPane.showScreen("toa");
@@ -113,11 +113,11 @@ test("Validate: one charged call, the server's rows drawn as the pane's citation
   assert.ok(cards[0].querySelector("#styleSeg") && cards[1].id === "citeCard");
   assert.ok(!p.doc.querySelector(".cite-sort") && !p.doc.querySelector(".cite-note") && !/Checked against the library/.test(text(p.$("screen"))));
   // the document edited since the validation: said at the right of the header when the screen is next opened
-  assert.strictEqual(p.$("ojHeadNote").hidden, true);
+  assert.strictEqual(p.$("headNote").hidden, true);
   p.word.text = DOC + " One more sentence.";
   p.win.OJPane.showScreen("citations");
-  await h.until(() => !p.$("ojHeadNote").hidden);
-  assert.strictEqual(text(p.$("ojHeadNote")), "Document changed since last validation");
+  await h.until(() => !p.$("headNote").hidden);
+  assert.strictEqual(text(p.$("headNote")), "Document changed since last validation");
   assert.strictEqual(p.$("citeStale").hidden, true, "said once, in the header");
   p.close();
 });
@@ -133,24 +133,24 @@ test("the quotation check: one charged call, its rows, its price said, and the h
   assert.match(text(p.doc.querySelector(".oj-q")), /Confirmed.*a complaint must be plausible.*Cited to Ashcroft v\. Iqbal, 556 U\.S\. 662 at 678/);
   assert.strictEqual(p.server.lastTo("/quotations").body.text, DOC);
   assert.strictEqual(p.server.count("/quotations"), 1);
-  assert.strictEqual(p.$("ojHeadNote").hidden, true);
+  assert.strictEqual(p.$("headNote").hidden, true);
   // the same document: nothing is said when the screen is opened again
   p.win.OJPane.showScreen("quotes");
   await h.until(() => p.doc.querySelector(".oj-q"));
   await new Promise((r) => setTimeout(r, 30));
-  assert.strictEqual(p.$("ojHeadNote").hidden, true);
+  assert.strictEqual(p.$("headNote").hidden, true);
   // the document edited since: said at the right of the header, and gone after the next check
   p.word.text = DOC + " One more sentence.";
   p.win.OJPane.showScreen("quotes");
-  await h.until(() => !p.$("ojHeadNote").hidden);
-  assert.strictEqual(text(p.$("ojHeadNote")), "Document changed since this check");
+  await h.until(() => !p.$("headNote").hidden);
+  assert.strictEqual(text(p.$("headNote")), "Document changed since this check");
   p.$("ojQuotesRun").click();
-  await h.until(() => p.server.count("/quotations") === 2 && p.$("ojHeadNote").hidden);
+  await h.until(() => p.server.count("/quotations") === 2 && p.$("headNote").hidden);
   // another screen's header is not written on
   p.word.text = DOC + " And another.";
   p.win.OJPane.showScreen("toa");
   await new Promise((r) => setTimeout(r, 30));
-  assert.strictEqual(p.$("ojHeadNote").hidden, true);
+  assert.strictEqual(p.$("headNote").hidden, true);
   p.close();
 });
 

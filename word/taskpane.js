@@ -615,6 +615,7 @@
       return '<div class="cite-group"><div class="cite-group-title">' + esc(title) + " (" + arr.length + ")</div>" +
         view.map(function (o) { return citeRowHtml(o.c, o.idx); }).join("") + "</div>";
     }
+
     return '<div class="cite-summary">' + summary + "</div>" +
       group("Cases", cases, 0) + group("Statutes", statutes, cases.length) + group("Court rules", rules, cases.length + statutes.length);
   }
@@ -987,7 +988,10 @@
   }
   async function jumpToCitation(cite) { return selectCitationOccurrence(cite, 0, false); }
 
-  function setCiteStale(stale) { var s = el("citeStale"); if (s) s.hidden = true; ojHeadNote("citations", stale, "Document changed since last validation", "Press Validate again to check the current text"); }
+  function setCiteStale(stale) {
+    var s = el("citeStale"); if (s) s.hidden = true;
+    headNote("citations", stale, "Document changed since last validation", "Press Validate again to check the current text");
+  }
   async function checkCiteStale() {
     if (!lastCiteResult || lastCiteValidatedText == null) return;
     try {
@@ -2516,6 +2520,107 @@
     return entries;
   }
 
+  var _toaText = null, _toaStaleTimer = null;
+  async function toaMade() {
+    try { _toaText = String(await analysisDocText() || "").trim(); } catch (_) { _toaText = null; }
+    headNote("toa", false);
+  }
+  async function checkToaStale() {
+    if (_toaText == null || curScreen !== "toa") return;
+    try {
+      var now = String(await analysisDocText() || "").trim();
+      headNote("toa", now !== _toaText, "Document changed since the table was made", "Press Regenerate, or Refresh page numbers");
+    } catch (_) {}
+  }
+  function scheduleToaStale() {
+    if (_toaText == null || curScreen !== "toa") return;
+    clearTimeout(_toaStaleTimer);
+    _toaStaleTimer = setTimeout(checkToaStale, 1000);
+  }
+
+  var _quotes = null, _quotesText = null, _quotesStaleTimer = null;
+  var QUOTE_MARK = { confirmed: ["ok", "Confirmed"], pincite: ["warn", "Found at another page"], corrected: ["warn", "Worded differently"],
+                     not_found: ["bad", "Not found in the decision"], not_in_library: ["unk", "Decision not found"], unchecked: ["unk", "Not checked"] };
+  function quotesScreenHtml() {
+    return '<div class="card">' +
+        '<div class="card-title-row"><span class="card-title">Quotations in this document</span></div>' +
+        '<p class="muted oj-q-intro">Each quotation is looked up in the decision cited after it.</p>' +
+        '<div class="priv-actions"><button id="quotesRun" class="btn sm primary" type="button">Check quotations</button></div>' +
+      "</div>" +
+      '<div id="quotesOut"></div>';
+  }
+  function quoteRowHtml(q, i) {
+    var m = QUOTE_MARK[q.result] || QUOTE_MARK.unchecked;
+    var words = String(q.quotation || ""), shown = words.length > 280 ? words.slice(0, 280) + "..." : words;
+    var to = [q.case_name, q.citation].filter(Boolean).join(", ") + (q.cited_page ? " at " + q.cited_page : "");
+    return '<div class="card oj-q" data-i="' + i + '">' +
+      '<div class="oj-q-top"><span class="oj-q-mark ' + m[0] + '">' + esc(m[1]) + "</span></div>" +
+      '<div class="oj-q-words">' + esc(shown) + "</div>" +
+      (to ? '<div class="oj-q-to muted">Cited to ' + esc(to) + "</div>" : "") +
+      (q.detail ? '<div class="oj-q-to muted">' + esc(q.detail) + "</div>" : "") +
+      '<div class="ck-actions"><button class="btn sm oj-q-goto" type="button" data-i="' + i + '">Go to in document</button>' +
+      (q.citation && q.result !== "not_in_library" ? '<button class="btn sm oj-q-open" type="button" data-i="' + i + '">Open the decision</button>' : "") + "</div>" +
+      "</div>";
+  }
+  function drawQuotes(r) {
+    var out = el("quotesOut");
+    if (!out) return;
+    var rows = (r && r.quotations) || [];
+    if (!rows.length) { out.innerHTML = '<div class="card"><div class="muted">' + esc((r && r.note) || "No quotation followed by a case citation was found.") + "</div></div>"; return; }
+    var s = r.summary || {};
+    out.innerHTML = '<div class="oj-q-sum">' + esc(rows.length + (rows.length === 1 ? " quotation" : " quotations") + ": " + (s.confirmed || 0) + " confirmed, " +
+        ((s.pincite || 0) + (s.corrected || 0)) + " to look at, " + ((s.not_found || 0) + (s.not_in_library || 0)) + " not found.") + "</div>" +
+      rows.map(quoteRowHtml).join("") +
+      (r.note ? '<p class="muted oj-q-note">' + esc(r.note) + "</p>" : "");
+    var go = out.querySelectorAll(".oj-q-goto");
+    for (var i = 0; i < go.length; i++) go[i].addEventListener("click", function () {
+      var q = rows[parseInt(this.getAttribute("data-i"), 10)];
+      if (q) jumpToCitation(String(q.quotation || "").slice(0, 200));
+    });
+    var op = out.querySelectorAll(".oj-q-open");
+    for (var k = 0; k < op.length; k++) op[k].addEventListener("click", function () {
+      var q = rows[parseInt(this.getAttribute("data-i"), 10)];
+      if (q) openCitationExternal([q.case_name, q.citation].filter(Boolean).join(", "), "", "case", q.page || q.cited_page || undefined);
+    });
+  }
+  async function runQuotes() {
+    var btn = el("quotesRun"), out = el("quotesOut");
+    if (btn && btn.disabled) return;
+    if (btn) { btn.disabled = true; btn.textContent = "Checking..."; }
+    try {
+      var text = String(await analysisDocText() || "");
+      if (!text.trim()) { if (out) out.innerHTML = '<div class="card"><div class="muted">The document is empty.</div></div>'; return; }
+      var r = await api("/api/quotes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text }) });
+      if (!r || r.ok === false) throw new Error((r && r.error) || "The quotations could not be checked.");
+      _quotes = r; _quotesText = text.trim();
+      headNote("quotes", false);
+      drawQuotes(r);
+    } catch (e) {
+      if (el("quotesOut")) el("quotesOut").innerHTML = '<div class="card"><div class="err-line">' + esc((e && e.message) || "The quotations could not be checked.") + "</div></div>";
+    } finally {
+      btn = el("quotesRun");
+      if (btn) { btn.disabled = false; btn.textContent = "Check quotations"; }
+    }
+  }
+  async function checkQuotesStale() {
+    if (!_quotes || _quotesText == null || curScreen !== "quotes") return;
+    try {
+      var now = String(await analysisDocText() || "").trim();
+      headNote("quotes", now !== _quotesText, "Document changed since this check", "Press Check quotations again to check the current text");
+    } catch (_) {}
+  }
+  function scheduleQuotesStale() {
+    if (!_quotes || _quotesText == null || curScreen !== "quotes") return;
+    clearTimeout(_quotesStaleTimer);
+    _quotesStaleTimer = setTimeout(checkQuotesStale, 1000);
+  }
+  function wireQuotes() {
+    var btn = el("quotesRun");
+    if (btn) btn.addEventListener("click", runQuotes);
+    if (_quotes) drawQuotes(_quotes);
+    checkQuotesStale();
+  }
+
   async function generateNativeTOA() {
     var btn = el("toaGenerateBtn"); var prev = btn ? btn.textContent : "";
 
@@ -2551,7 +2656,7 @@
       if (res.marked < total) msg += ", " + (total - res.marked) + " not matched";
       msg += res.refreshed ? "." : ". Refresh page numbers to fill in the pages.";
       setToaStatus(msg);
-      await ojToaMade();
+      await toaMade();
     } catch (e) {
       var detail = (e && e.message) ? e.message : String(e);
       if (e && e.debugInfo) { detail += " [" + (e.debugInfo.errorLocation || e.debugInfo.code || "") + "]"; }
@@ -2573,7 +2678,7 @@
       var res = await rebuildNativeTOA(entries);
       renderToaPreview(groups);
       setToaStatus(res.refreshed ? "Page numbers refreshed." : "Table rebuilt. Refresh again if the pages look off.", !res.refreshed);
-      await ojToaMade();
+      await toaMade();
     } catch (e) {
       setToaStatus("Couldn't refresh: " + (e && e.message ? e.message : e), true);
     } finally {
@@ -2621,7 +2726,7 @@
       }).then(done).catch(function () { selBusy = false; });
     }
   }
-  function onSelectionChanged() { refreshSelection(); scheduleCiteStaleCheck(); ojToaSchedule(); }
+  function onSelectionChanged() { refreshSelection(); scheduleCiteStaleCheck(); scheduleToaStale(); scheduleQuotesStale(); }
 
   function addBubble(role, html) {
     var thread = el("thread");
@@ -2893,6 +2998,7 @@
       toa: '<path d="M4 6h16M4 12h16M4 18h10"/>',
       analysis: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
       privacy: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+      quotes: '<path d="M7 7h4v4c0 2.5-1.5 4-4 4"/><path d="M14 7h4v4c0 2.5-1.5 4-4 4"/>',
       statuteLibrary: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'
     };
     return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (p[name] || "") + "</svg>";
@@ -2903,6 +3009,7 @@
     citations: { title: "Citation Review",            render: citationsScreenHtml, wire: wireCitations },
     analysis:  { title: "Legal Analysis",             render: analysisScreenHtml,  wire: wireAnalysis },
     toa:       { title: "Table of Authorities",       render: toaScreenHtml,       wire: wireToa },
+    quotes:    { title: "Quotation Check",            render: quotesScreenHtml,    wire: wireQuotes },
     privacy:   { title: "Document Sharing & Privacy", render: privacyScreenHtml,   wire: wirePrivacy }
   };
 
@@ -2913,10 +3020,10 @@
     var head = el("screenHead");
     if (head) {
       head.innerHTML = def.isHome
-        ? '<span class="home-eyebrow">Assistant</span>' +
-          ""
+        ? ""
         : '<button id="backBtn" class="back-btn" type="button">' + ICON_BACK + " Back</button>" +
-          '<span class="screen-title">' + esc(def.title) + "</span>" + '<span id="ojHeadNote" class="oj-headnote" hidden></span>';
+          '<span class="screen-title">' + esc(def.title) + "</span>" +
+          '<span id="headNote" class="head-note" hidden></span>';
     }
     var c = el("screen");
     if (c) { c.className = "screen screen-" + s; c.innerHTML = def.render(); }
@@ -2925,34 +3032,44 @@
 
   }
 
+  function headNote(screen, on, words, tip) {
+    if (curScreen !== screen) return;
+    var n = el("headNote");
+    if (!n) return;
+    n.textContent = on ? String(words || "") : "";
+    if (tip) n.title = tip; else n.removeAttribute("title");
+    n.hidden = !on;
+  }
+
   function requestTab(tab) {
     var map = { assistant: "assistant", citations: "citations" };
     showScreen(map[tab] || (SCREENS[tab] ? tab : "assistant"));
   }
 
-  function toolTileHtml(key, title) {
-    return '<button class="tool-tile" type="button" data-screen="' + key + '">' +
+  function toolTileHtml(key, title, full) {
+    return '<button class="tool-tile" type="button" data-screen="' + key + '"' + (full ? ' title="' + esc(full) + '"' : "") + ">" +
       '<span class="tool-tile-ic">' + menuIcon(key) + "</span>" +
       '<span class="tool-tile-label">' + esc(title) + "</span></button>";
   }
   function toolTilesHtml() {
-  var tile = function (key, title, icon) {
-    return '<button class="tool-tile" type="button" data-screen="' + key + '">' +
+
+  var tile = function (key, title, icon, full) {
+    return '<button class="tool-tile" type="button" data-screen="' + key + '"' + (full ? ' title="' + esc(full) + '"' : "") + ">" +
       '<span class="tool-tile-ic">' + (icon || menuIcon(key)) + "</span>" +
       '<span class="tool-tile-label">' + esc(title) + "</span></button>";
   };
   var scales = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 21h14"/><path d="M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/></svg>';
   return '<div class="tool-tiles">' +
     tile("analysis", "Analysis") +
-    tile("citations", "Citation") +
+    tile("citations", "Citations") +
     '<button class="tool-tile" type="button" data-action="shortform" data-tooltip="Short form repeat citations in the document">' +
       '<span class="tool-tile-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="13" y2="12"/><line x1="4" y1="17" x2="9" y2="17"/></svg></span>' +
       '<span class="tool-tile-label">Short Form</span></button>' +
-    tile("toa", "Table of Authorities") +
+    tile("toa", "ToA", null, "Table of Authorities") +
     tile("opinions", "Opinions", scales) +
-    tile("statutes", "Statutes & Rules", menuIcon("statuteLibrary")) +
-    tile("quotes", "Quotation Check", '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h4v4c0 2-1 4-4 5"/><path d="M14 7h4v4c0 2-1 4-4 5"/></svg>') +
-    tile("privacy", "Sharing & Privacy") +
+    tile("statutes", "Statutes", menuIcon("statuteLibrary"), "Statutes & Rules") +
+    tile("quotes", "Quotations", '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h4v4c0 2-1 4-4 5"/><path d="M14 7h4v4c0 2-1 4-4 5"/></svg>', "Quotation Check") +
+    tile("privacy", "Privacy", null, "Sharing & Privacy") +
     "</div>";
 }
 
@@ -3120,12 +3237,13 @@
     el("sfConvert").addEventListener("click", shortformDocument);
     var ojFmt = el("ojFmtBtn"); if (ojFmt) ojFmt.addEventListener("click", ojFormatCheck);
 
-    var ojFmtCard = el("styleSeg") && el("styleSeg").closest(".card"), ojCiteCard = el("citeCard");
-    if (ojFmtCard && ojCiteCard && ojCiteCard.parentNode) ojCiteCard.parentNode.insertBefore(ojFmtCard, ojCiteCard);
+    var fmtCard = el("styleSeg") && el("styleSeg").closest(".card"), listCard = el("citeCard");
+    if (fmtCard && listCard && listCard.parentNode) listCard.parentNode.insertBefore(fmtCard, listCard);
+    checkCiteStale();
+
     var head = el("citeHead");
     if (head) head.addEventListener("click", function () { setCiteOpen(el("citeCard") && !el("citeCard").classList.contains("open")); });
 
-    checkCiteStale();
     var ctc = el("ctConvert"); if (ctc) ctc.addEventListener("click", convertSelectionShort);
 
     var seg = el("styleSeg");
@@ -3167,9 +3285,9 @@
   function wireToa() {
     var g = el("toaGenerateBtn"); if (g) g.addEventListener("click", generateNativeTOA);
     var rf = el("toaRefreshBtn"); if (rf) rf.addEventListener("click", refreshNativeTOA);
+    checkToaStale();
 
     previewToaAuthorities();
-    ojToaCheck();
   }
 
   async function previewToaAuthorities() {
@@ -3628,41 +3746,11 @@
 
   function ojLeave() {
   convo = []; _chatAnchorSel = null;
-  lastCiteResult = null; lastCiteValidatedText = null; citeItems = []; citeFixes = {}; lastRedactItems = null; ojToaText = null;
+  lastCiteResult = null; lastCiteValidatedText = null; citeItems = []; citeFixes = {}; lastRedactItems = null; _toaText = null; _quotes = null; _quotesText = null;
   _an.seq++;
   _an.acc = ""; _an.scope = null; _an.note = ""; _an.running = false; _an.done = false; _an.failed = ""; _an.sig = ""; _an.at = 0; _an.by = ""; _an.changed = false; _an.top = 0;
   docState = { loaded: false, state: {}, by: "", at: "", me: "" };
   setConn("connecting", "Signed out");
-}
-
-  function ojHeadNote(screen, on, words, tip) {
-  if (curScreen !== screen) return;
-  var n = el("ojHeadNote");
-  if (!n) return;
-  n.textContent = on ? String(words || "") : "";
-  if (tip) n.title = tip; else n.removeAttribute("title");
-  n.hidden = !on;
-}
-
-  var ojToaText = null, ojToaTimer = null;
-
-  async function ojToaMade() {
-  try { ojToaText = String(await analysisDocText() || "").trim(); } catch (_) { ojToaText = null; }
-  ojHeadNote("toa", false);
-}
-
-  async function ojToaCheck() {
-  if (ojToaText == null || curScreen !== "toa") return;
-  try {
-    var now = String(await analysisDocText() || "").trim();
-    ojHeadNote("toa", now !== ojToaText, "Document changed since the table was made", "Press Regenerate, or Refresh page numbers");
-  } catch (_) {}
-}
-
-  function ojToaSchedule() {
-  if (ojToaText == null || curScreen !== "toa") return;
-  clearTimeout(ojToaTimer);
-  ojToaTimer = setTimeout(ojToaCheck, 1000);
 }
 
   window.OJPane = {
@@ -3670,7 +3758,7 @@
   screens: SCREENS, showScreen: showScreen, current: function () { return curScreen; },
   copy: copyToClipboard, citeMode: function () { return activeCiteMode(); },
   refusalHtml: function (e) { return window.OJShell.refusalHtml(e); },
-  docText: analysisDocText, context: captureContext, applyEdit: anApplyEdit, headNote: ojHeadNote,
+  docText: analysisDocText, context: captureContext, applyEdit: anApplyEdit, headNote: headNote,
   goTo: function (text) { return jumpToCitation(text); },
   openCitation: openCitationExternal,
 

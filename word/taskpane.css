@@ -765,3 +765,30 @@ input[type="checkbox"] { accent-color: #2563eb; }
 .ck-fix-new { color: #15803d; font-weight: 600; }
 .ck-item.fixed { opacity: 0.6; }
 .ck-item.fixed .ck-apply { color: #15803d; background: #fff; border-color: #cbd5e1; pointer-events: none; }
+
+.screen-head:empty { display: none; }
+.tool-tiles { gap: 6px; margin-bottom: 10px; }
+.tool-tile { gap: 4px; padding: 6px 3px 5px; border-radius: 8px; }
+.tool-tile-ic { width: 22px; height: 22px; border-radius: 6px; }
+.tool-tile-ic svg { width: 14px; height: 14px; }
+.tool-tile-label { font-size: 10.5px; line-height: 1.2; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 400px) {
+  .tool-tiles { gap: 3px; }
+  .tool-tile { padding: 5px 0 4px; }
+  .tool-tile-label { font-size: 9.5px; letter-spacing: -0.2px; }
+}
+
+.head-note { margin-left: auto; font-size: 11px; font-weight: 600; color: #b45309; text-align: right; line-height: 1.25; }
+.head-note[hidden] { display: none; }
+
+.oj-q-intro { font-size: 12px; line-height: 1.5; margin: 0 0 8px; }
+.oj-q-sum { font-size: 12.5px; color: #334155; margin: 2px 2px 8px; }
+.oj-q-note { font-size: 11.5px; line-height: 1.5; margin: 8px 2px; }
+.oj-q-words { font-size: 12.5px; line-height: 1.5; color: #1e293b; margin: 6px 0; overflow-wrap: anywhere; }
+.oj-q-to { font-size: 12px; line-height: 1.45; margin-top: 2px; overflow-wrap: anywhere; }
+.oj-q-mark { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 9px; }
+.oj-q-mark.ok { color: #065f46; background: #d1fae5; }
+.oj-q-mark.warn { color: #92400e; background: #fef3c7; }
+.oj-q-mark.bad { color: #991b1b; background: #fee2e2; }
+.oj-q-mark.unk { color: #475569; background: #f1f5f9; }

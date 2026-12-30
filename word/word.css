@@ -85,13 +85,17 @@
 .oj-fmt-row { margin-top: 8px; }
 .oj-fmt-row.done { opacity: .55; }
 
-/* the eight tools in two rows of four (the owner, 2026-12-30): the desktop add-in's five sit in one row */
-.tool-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-
-/* a screen's note at the right of its header: the document changed since the check */
-.oj-headnote { margin-left: auto; font-size: 11px; font-weight: 600; color: #b45309; text-align: right; line-height: 1.25; }
-.oj-headnote[hidden] { display: none; }
-
+/* the eight tools in two rows of four, each an icon with its name beside it (the owner, 2026-12-30); the desktop
+   add-in's six sit in one row with the name under the icon. A narrow pane puts the name under the icon here too. */
+.tool-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.tool-tiles .tool-tile { flex-direction: row; justify-content: flex-start; gap: 6px; padding: 5px 7px; text-align: left; }
+.tool-tiles .tool-tile-ic { flex: 0 0 20px; width: 20px; height: 20px; }
+.tool-tiles .tool-tile-ic svg { width: 13px; height: 13px; }
+.tool-tiles .tool-tile-label { font-size: 11px; }
+@media (max-width: 420px) {
+  .tool-tiles .tool-tile { flex-direction: column; justify-content: center; gap: 3px; padding: 5px 2px 4px; text-align: center; }
+  .tool-tiles .tool-tile-label { font-size: 10px; }
+}
 /* the bar: the bookmarks, left of the tokens */
 .oj-marks { margin-left: auto; margin-right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0;
   border: 1px solid #e2e8f0; background: #fff; color: #475569; border-radius: 999px; cursor: pointer; }
