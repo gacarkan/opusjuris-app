@@ -1,0 +1,6 @@
+# What GitHub's own page build leaves out of the public site (the publishing workflow leaves the same out).
+exclude:
+  - README.md
+  - scripts
+  - test
+  - installer

@@ -27,9 +27,12 @@ const top = () => (FILES ? [...new Set(FILES.map((f) => f.split("/")[0]))] : fs.
 
 test("the site that is published is these entries, and no other", () => {
   assert.deepStrictEqual([...PUBLISH].sort(), ["CNAME", "agreement", "app.js", "assets", "config.js", "connect", "index.html", "join", "member", "open", "word"]);
-  assert.deepStrictEqual([...HOLD].sort(), ["README.md", "installer", "scripts", "test"]);
+  assert.deepStrictEqual([...HOLD].sort(), ["README.md", "_config.yml", "installer", "scripts", "test"]);
+  // GitHub's own page build publishes the branch as well as the workflow: _config.yml tells it to leave the same entries out
+  const cfg = fs.readFileSync(path.join(ROOT, "_config.yml"), "utf8");
+  ["README.md", "scripts", "test", "installer"].forEach((e) => assert.match(cfg, new RegExp("^\\s*-\\s*" + e.replace(".", "\\.") + "\\s*$", "m"), e + " is left out by the branch build too"));
   assert.deepStrictEqual(PUBLISH.filter((e) => HOLD.includes(e)), [], "an entry is one or the other");
-  [...PUBLISH, ...HOLD].forEach((e) => assert.match(e, /^[A-Za-z0-9][A-Za-z0-9._-]*$/, e + " is one plain name at the top of the repository"));
+  [...PUBLISH, ...HOLD].forEach((e) => assert.match(e, /^[A-Za-z0-9_][A-Za-z0-9._-]*$/, e + " is one plain name at the top of the repository"));
   PUBLISH.forEach((e) => assert.ok(fs.existsSync(path.join(ROOT, e)), e + " is there to publish"));
 });
 
