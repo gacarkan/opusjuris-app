@@ -9,6 +9,8 @@
 // back end, and the back end sends the person here again with
 //   /connect/#req=<the request>&g=<a signed note holding Google's answer>
 // (or &g_err=1), which the page sends in place of a password.
+// Continue with Microsoft is the same, with &m= and &m_err=1; an MCP member
+// may use it too, in place of the emailed code.
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -18,6 +20,9 @@
   var fromGoogle = hash.get("g") || "";
   var googleFailed = hash.get("g_err") === "1";
   var googleOn = false;
+  var fromMicrosoft = hash.get("m") || "";
+  var microsoftFailed = hash.get("m_err") === "1";
+  var microsoftOn = false;
   var busy = false;
   var held = null; // what was typed, kept while the code is asked for
 
@@ -44,7 +49,8 @@
     $("client").textContent = j.client || "An app";
     $("returns").textContent = j.returns_to || "";
     googleOn = !!j.google;
-    $("google-block").classList.toggle("hidden", !googleOn);
+    microsoftOn = !!j.microsoft;
+    providers("firm");
     show("ready");
     if (fromGoogle) {
       // back from Google: sign in with its answer at once
@@ -54,14 +60,30 @@
       send("");
       return;
     }
+    if (fromMicrosoft) {
+      held = { microsoft: fromMicrosoft };
+      fromMicrosoft = "";
+      signing(true);
+      send("");
+      return;
+    }
     if (googleFailed) say("Google sign-in did not finish.");
+    if (microsoftFailed) say("Microsoft sign-in did not finish.");
     $("ref").focus();
   }, function () { stop("No connection. Try again."); });
 
-  // while Google's answer is checked, nothing to type
+  // the buttons above the form: Google for a firm's account, Microsoft for a
+  // firm's account or a member; none while an answer is checked or a code is typed
+  function providers(who) {
+    var g = googleOn && who === "firm", m = microsoftOn && (who === "firm" || who === "member");
+    $("google").classList.toggle("hidden", !g);
+    $("microsoft").classList.toggle("hidden", !m);
+    $("google-block").classList.toggle("hidden", !g && !m);
+  }
+  // while Google's or Microsoft's answer is checked, nothing to type
   function signing(on) {
     $("form-sign").classList.toggle("hidden", on);
-    $("google-block").classList.toggle("hidden", on || !googleOn);
+    providers(on ? "" : "firm");
   }
 
   // the code: six boxes, one digit each, as the app's own code screens draw them.
@@ -122,6 +144,7 @@
     $("sign").disabled = true;
     $("verify").disabled = true;
     var data = held.google ? { req: req, google: held.google }
+      : held.microsoft ? { req: req, microsoft: held.microsoft }
       : held.member ? { req: req, member: true, email: held.email }
       : { req: req, ref: held.ref, email: held.email, password: held.password };
     if (withCode) data.code = withCode;
@@ -136,18 +159,18 @@
       }
       if (j.ok && j.need === "code") {
         $("form-sign").classList.add("hidden");
-        $("google-block").classList.add("hidden");
+        providers("");
         $("form-code").classList.remove("hidden");
         focusBox(0);
         return;
       }
       if (j.status === 400 && /expired/i.test(j.error || "")) { held = null; stop(j.error); return; }
       if (withCode) { clearCode(); focusBox(0); }
-      else if (held.google) { held = null; signing(false); $("ref").focus(); }
+      else if (held.google || held.microsoft) { held = null; signing(false); $("ref").focus(); }
       say(j.error || "Something went wrong. Try again.");
     }, function () {
       busy = false;
-      if (held && held.google && !withCode) { held = null; signing(false); }
+      if (held && (held.google || held.microsoft) && !withCode) { held = null; signing(false); }
       $("sign").disabled = false;
       $("verify").disabled = code().length !== 6;
       say("No connection. Try again.");
@@ -162,7 +185,7 @@
   // An MCP-only member (no firm): their email, then the code emailed to it.
   function asMember(on) {
     $("form-sign").classList.toggle("hidden", on);
-    $("google-block").classList.toggle("hidden", on || !googleOn);
+    providers(on ? "member" : "firm");
     $("form-member").classList.toggle("hidden", !on);
     $("form-code").classList.add("hidden");
     $("code-label").textContent = "Authenticator code";
@@ -186,6 +209,7 @@
       held = { member: true, email: email };
       $("code-label").textContent = "Code sent to " + email;
       $("form-member").classList.add("hidden");
+      providers("");
       $("form-code").classList.remove("hidden");
       clearCode();
       focusBox(0);
@@ -213,6 +237,24 @@
     }, function () {
       busy = false;
       $("google").disabled = false;
+      say("No connection. Try again.");
+    });
+  });
+  $("microsoft").addEventListener("click", function () {
+    if (busy) return;
+    busy = true;
+    say("");
+    $("microsoft").disabled = true;
+    var member = !$("form-member").classList.contains("hidden");
+    post("/api/connect/microsoft", member ? { req: req, member: true } : { req: req, ref: $("ref").value.trim() }).then(function (j) {
+      if (j.ok && j.url) { location.assign(j.url); return; }
+      busy = false;
+      $("microsoft").disabled = false;
+      if (j.status === 400 && /expired/i.test(j.error || "")) { stop(j.error); return; }
+      say(j.error || "Something went wrong. Try again.");
+    }, function () {
+      busy = false;
+      $("microsoft").disabled = false;
       say("No connection. Try again.");
     });
   });
