@@ -314,8 +314,8 @@ test("who shares my tokens: invite by email, each person's usage, remove a perso
   const server = h.fakeServer();
   const sharing = { people: [
     { member_id: "m1", email: "pat@example.test", name: "Pat Example", holder: true, calls: 12, used_usd: 3.5, used_tokens: 0.07, last_used: "2026-12-29T10:00:00" },
-    { member_id: "m2", email: "sam@example.test", name: "", holder: false, calls: 4, used_usd: 1.25, used_tokens: 0.025, last_used: "2026-12-28T10:00:00" }],
-    invitations: [{ id: "i1", email: "lee@example.test", mail_sent: true, expires: "2027-01-12T10:00:00" }] };
+    { member_id: "m2", email: "sam@example.test", name: "", holder: false, calls: 4, used_usd: 1.25, used_tokens: 0.025, used_month_tokens: 0.025, allot_tokens: 1, allot_left_tokens: 0.975, last_used: "2026-12-28T10:00:00" }],
+    invitations: [{ id: "i1", email: "lee@example.test", mail_sent: true, expires: "2027-01-12T10:00:00", allot_tokens: 2 }] };
   server.routes["/api/addin/share/list"] = () => ({ status: 200, json: { ok: true, sharing } });
   server.routes["/api/addin/share/invite"] = (b) => ({ status: 200, json: { ok: true, mail: "off", link: "https://app.opusjuris.com/word/#invite=oj_wi_test", note: "The invitation was made. Email is not being sent yet: give the person the link yourself.", sharing } });
   server.routes["/api/addin/share/remove"] = (b) => { if (b.member_id) sharing.people = sharing.people.filter((x) => x.member_id !== b.member_id); if (b.invitation_id) sharing.invitations = []; return { status: 200, json: { ok: true, sharing } }; };
@@ -328,7 +328,11 @@ test("who shares my tokens: invite by email, each person's usage, remove a perso
   assert.match(people, /Pat Example You.*\$3\.50 \(0\.07 tokens\), 12 calls/);
   assert.match(people, /sam@example\.test.*\$1\.25 \(0\.025 tokens\), 4 calls/);
   assert.strictEqual(p.doc.querySelectorAll(".oj-person-x").length, 1, "the holder is not removable");
+  // what the holder allotted a person is shown beside their use; the holder has none
+  assert.match(people, /sam@example\.test.*4 calls · allotted 1 token, 0\.975 tokens left · last used/);
+  assert.ok(!/Pat Example You[^\n]*allotted/.test(people.split("sam@example.test")[0]), "no allotment on the holder's own row");
   assert.match(text(p.$("ojInvites")), /lee@example\.test/);
+  assert.match(text(p.$("ojInvites")), /allotted 2 tokens/);
   p.$("ojInviteEmail").value = "kim@example.test";
   p.$("ojInviteBtn").click();
   await h.until(() => p.$("ojLinkText"));

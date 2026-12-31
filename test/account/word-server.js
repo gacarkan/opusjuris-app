@@ -28,6 +28,8 @@ const WORDS = {
   INVITE_GONE: "This invitation is no longer open. Ask for a new one.",
   INVITE_OTHER: "This invitation is for another email address. Sign in with the address it was sent to.",
   PERSON_NONE: "That person does not draw on your balance.",
+  ALLOT_BAD: "Enter the allotment in tokens: a number from 0 to 10,000. Leave it empty for no limit.",
+  ALLOT_USED: "You have used the tokens Holly Holder allotted to you. Ask them for more.",
   MACHINE_NONE: "That computer is not on your list.",
   DOWNLOAD_NONE: "The installer is not ready yet.",
   NO_PRODUCT: "This account does not have the Word add-in. Sign up for it on the Opus Juris accounts site.",
@@ -52,7 +54,7 @@ const HOLLY = () => ({
   wallet: { role: "holder", balance_usd: 312.4, balance_tokens: 6.248, low: false, out: false },
   machines: [{ machine: M1, name: "OFFICE-PC", platform: "Windows", first_used: "2026-12-30T15:00:00+00:00", last_used: "2026-12-31T15:00:00+00:00" },
     { machine: M2, name: "", platform: "Windows", first_used: "2026-12-31T16:00:00+00:00", last_used: "2026-12-31T17:00:00+00:00" }],
-  people: [{ member_id: "m2", email: "gus@zztest.test", name: "Gus Guest", holder: false, since: "2026-12-30T16:00:00+00:00", calls: 3, used_usd: 1.5, used_tokens: 0.03, last_used: "2026-12-31T12:00:00+00:00" }],
+  people: [{ member_id: "m2", email: "gus@zztest.test", name: "Gus Guest", holder: false, since: "2026-12-30T16:00:00+00:00", calls: 3, used_usd: 1.5, used_tokens: 0.03, used_month_tokens: 0.02, last_used: "2026-12-31T12:00:00+00:00" }],
   invitations: [],
   mine: [{ machine: M1, kind: "validate", calls: 4, used_usd: 2, used_tokens: 0.04 }, { machine: M1, kind: "search_opinions", calls: 2, used_usd: 0.25, used_tokens: 0.005 },
     { machine: M2, kind: "validate", calls: 1, used_usd: 0.5, used_tokens: 0.01 }, { machine: M2, kind: "analyze", calls: 1, used_usd: 84.85, used_tokens: 1.697 }],
@@ -84,11 +86,13 @@ const mcpSignedUp = (w) => (w.mcpSignedUp === undefined ? w.member !== "word-onl
 const termsOk = (w) => (w.termsAccepted === undefined ? w.member === "word-only" || hasWord(w) : !!w.termsAccepted);
 // wa.spending
 const spending = (w) => ({ limit_usd: w.cap, limit_tokens: w.cap == null ? null : w.cap / TOKEN_USD, spent_usd: w.spent, spent_tokens: w.spent / TOKEN_USD, period: w.capPeriod });
-// war._wallet_view: the balance, the role, and for someone drawing on another's balance its holder
+// war._wallet_view: the balance, the role, and for someone drawing on another's balance its holder. For someone the
+// holder allotted so many tokens (wa.shown_for): the balance is what they may still use, with the three allot_ figures.
 function walletView(w) {
   if (!w.wallet) return null;
   const v = { balance_tokens: w.wallet.balance_tokens, balance_usd: w.wallet.balance_usd, low: !!w.wallet.low, out: !!w.wallet.out, role: w.wallet.role };
   if (w.wallet.role === "member") v.holder = w.wallet.holder || "";
+  if (w.wallet.role === "member" && w.wallet.allot_tokens != null) Object.assign(v, { allot_tokens: w.wallet.allot_tokens, allot_used_tokens: w.wallet.allot_used_tokens || 0, allot_left_tokens: w.wallet.allot_left_tokens || 0 });
   return v;
 }
 // wa.trial: the person's own trial (started when their free tokens were given; bought: anything ever bought into their wallet)
@@ -114,12 +118,22 @@ function enroll(w) {
 // wa.sharing: the holder first, the people on the balance, then anyone removed since who used something
 function sharing(w) {
   const mine = w.mine.reduce((a, x) => ({ calls: a.calls + x.calls, usd: a.usd + x.used_usd, tok: a.tok + x.used_tokens }), { calls: 0, usd: 0, tok: 0 });
-  const row = (p) => (p.removed ? { member_id: p.member_id, email: p.email, name: "", holder: false, removed: true, calls: p.calls, used_usd: p.used_usd, used_tokens: p.used_tokens, last_used: p.last_used } :
-    { member_id: p.member_id, email: p.email, name: p.name || "", holder: false, since: p.since || null, calls: p.calls, used_usd: p.used_usd, used_tokens: p.used_tokens, last_used: p.last_used });
+  // a person on the balance carries allot_tokens (null: no limit of their own) and, when one is set, allot_left_tokens
+  const lot = (p) => (p.allot_tokens == null ? { allot_tokens: null } : { allot_tokens: p.allot_tokens, allot_left_tokens: Math.max(0, Math.round((p.allot_tokens - p.used_tokens) * 1e4) / 1e4) });
+  const row = (p) => (p.removed ? { member_id: p.member_id, email: p.email, name: "", holder: false, removed: true, calls: p.calls, used_usd: p.used_usd, used_tokens: p.used_tokens,
+      used_month_tokens: p.used_month_tokens || 0, last_used: p.last_used } :
+    Object.assign({ member_id: p.member_id, email: p.email, name: p.name || "", holder: false, since: p.since || null, calls: p.calls, used_usd: p.used_usd, used_tokens: p.used_tokens,
+      used_month_tokens: p.used_month_tokens || 0, last_used: p.last_used }, lot(p)));
   const here = w.people.filter((p) => !p.removed), gone = w.people.filter((p) => p.removed && p.calls > 0);
-  return { people: [{ member_id: w.me.id, email: w.me.email, name: w.me.name, holder: true, calls: mine.calls, used_usd: mine.usd, used_tokens: mine.tok, last_used: "2026-12-31T17:00:00+00:00" }]
+  return { people: [{ member_id: w.me.id, email: w.me.email, name: w.me.name, holder: true, calls: mine.calls, used_usd: mine.usd, used_tokens: mine.tok, used_month_tokens: mine.tok, last_used: "2026-12-31T17:00:00+00:00" }]
     .concat(here.map(row), gone.map(row)),
-    invitations: w.invitations.map((i) => ({ id: i.id, email: i.email, mail_sent: !!i.mail_sent, expires: i.expires })) };
+    invitations: w.invitations.map((i) => ({ id: i.id, email: i.email, mail_sent: !!i.mail_sent, expires: i.expires, allot_tokens: i.allot_tokens == null ? null : i.allot_tokens })) };
+}
+// wa.allot_of: nothing typed is no limit (null); a number from 0 to 10,000; anything else is refused
+function allotOf(v) {
+  if (v == null || (typeof v === "string" && !v.trim())) return { ok: true, n: null };
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim().replace(/,/g, "")) ? Number(v.trim().replace(/,/g, "")) : NaN;
+  return Number.isFinite(n) && n >= 0 && n <= 10000 ? { ok: true, n } : { ok: false };
 }
 // war.whoami
 function whoami(w) {
@@ -238,14 +252,25 @@ function wordServer(w) {
       }
       case "share/invite": {                                         // war.share_invite and wa.invite
         if (!isHolder(w)) return no(WORDS.NOT_HOLDER, 403);
+        const lot = allotOf(body.allot_tokens);                        // wa.invite: the allotment is read first
+        if (!lot.ok) return no(WORDS.ALLOT_BAD);
         const to = String(body.email || "").trim().toLowerCase();
         if (!/^[^@\s]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,}$/.test(to)) return no(WORDS.INVITE_BAD_EMAIL);
         if (to === w.me.email) return no(WORDS.INVITE_SELF);
         if (w.people.some((x) => x.email === to && !x.removed)) return no(WORDS.INVITE_ALREADY, 409);
-        w.invitations = w.invitations.filter((i) => i.email !== to).concat([{ id: "inv" + (w.invitations.length + 1), email: to, mail_sent: w.mail === "sent", expires: "2027-01-13T15:00:00+00:00" }]);
+        w.invitations = w.invitations.filter((i) => i.email !== to).concat([{ id: "inv" + (w.invitations.length + 1), email: to, mail_sent: w.mail === "sent", expires: "2027-01-13T15:00:00+00:00", allot_tokens: lot.n }]);
         const out = { ok: true, mail: w.mail, sharing: sharing(w) };
         if (w.mail !== "sent") Object.assign(out, { link: "https://app.opusjuris.com/member/#invite=oj_wi_made", note: w.mail === "off" ? WORDS.MAIL_OFF : WORDS.MAIL_FAILED });
         return { json: out };
+      }
+      case "share/allot": {                                          // war.share_allot and wa.set_allot
+        if (!isHolder(w)) return no(WORDS.NOT_HOLDER, 403);
+        const lot = allotOf(body.tokens);
+        if (!lot.ok) return no(WORDS.ALLOT_BAD);
+        const x = w.people.find((q) => q.member_id === body.member_id && !q.removed);
+        if (!x) return no(WORDS.PERSON_NONE, 404);
+        x.allot_tokens = lot.n;
+        return { json: { ok: true, sharing: sharing(w) } };
       }
       case "share/remove": {
         if (!isHolder(w)) return no(WORDS.NOT_HOLDER, 403);

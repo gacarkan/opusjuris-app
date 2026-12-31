@@ -263,9 +263,14 @@
   }
 
   function usedWords(p) { return OJ().money(p.used_usd, p.used_tokens) + ", " + (p.calls || 0) + (p.calls === 1 ? " call" : " calls"); }
+  // what the holder allotted a person, and what is left of it (set on the account page; nothing when there is none)
+  function allotWords(p) {
+    if (!p || p.allot_tokens == null || !isFinite(Number(p.allot_tokens))) return "";
+    return "allotted " + OJ().tokenWords(p.allot_tokens) + (p.allot_left_tokens != null ? ", " + OJ().tokenWords(p.allot_left_tokens) + " left" : "");
+  }
   function sharingHtml() {
     return '<div class="card">' + head("Who shares my tokens") +
-      '<div class="oj-row-s">Each person signs in with their own account. What they use is paid from your balance, and shown here.</div>' +
+      '<div class="oj-row-s">Each person signs in with their own account. What they use is paid from your balance, and shown here. To allot a person a number of tokens, open your account page.</div>' +
       '<div class="row oj-invite"><input id="ojInviteEmail" class="input" type="email" placeholder="Email address" autocomplete="off" />' +
       '<button id="ojInviteBtn" class="btn sm primary" type="button">Invite</button></div>' +
       '<div id="ojShareFlash" class="flash"></div><div id="ojShareLink"></div></div>' +
@@ -279,14 +284,14 @@
     people.innerHTML = (sh.people || []).map(function (p) {
       return '<div class="oj-row"><div class="oj-row-main"><div class="oj-row-t">' + esc(p.name || p.email || "") +
         (p.holder ? ' <span class="oj-tag">You</span>' : p.removed ? ' <span class="oj-tag">Removed</span>' : "") + "</div>" +
-        '<div class="oj-row-s">' + esc([p.name ? p.email : "", usedWords(p), p.last_used ? "last used " + when(p.last_used) : ""].filter(Boolean).join(" · ")) + "</div></div>" +
+        '<div class="oj-row-s">' + esc([p.name ? p.email : "", usedWords(p), allotWords(p), p.last_used ? "last used " + when(p.last_used) : ""].filter(Boolean).join(" · ")) + "</div></div>" +
         (!p.holder && !p.removed ? '<button class="btn sm secondary oj-person-x" type="button" data-id="' + esc(p.member_id) + '">Remove</button>' : "") + "</div>";
     }).join("") || '<div class="muted">Nobody yet.</div>';
     var list = sh.invitations || [];
     if (card) card.hidden = !list.length;
     if (inv) inv.innerHTML = list.map(function (i) {
       return '<div class="oj-row"><div class="oj-row-main"><div class="oj-row-t">' + esc(i.email) + "</div>" +
-        '<div class="oj-row-s">' + esc((i.mail_sent ? "Emailed" : "Not emailed") + (i.expires ? " · open until " + when(i.expires) : "")) + "</div></div>" +
+        '<div class="oj-row-s">' + esc((i.mail_sent ? "Emailed" : "Not emailed") + (i.expires ? " · open until " + when(i.expires) : "") + (allotWords(i) ? " · " + allotWords(i) : "")) + "</div></div>" +
         '<button class="btn sm secondary oj-invite-x" type="button" data-id="' + esc(i.id) + '">Remove</button></div>';
     }).join("");
     function removeWith(body, b) {

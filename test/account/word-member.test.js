@@ -75,7 +75,7 @@ test("the holder's view: buy tokens in $100 steps, usage, sharing, computers, th
   assert.deepStrictEqual(tables[0], [["Dec 31, 2026", "5", "$85.60 (1.712 tokens)"], ["Dec 30, 2026", "3", "$2.00 (0.04 token)"]]);
   assert.deepStrictEqual(tables[1], [["Citation validation", "5", "$2.50 (0.05 token)"], ["Opinion search", "2", "$0.25 (0.005 token)"], ["AI analysis", "1", "$84.85 (1.697 tokens)"]]);
   assert.deepStrictEqual(tables[2], [["OFFICE-PC", "6", "$2.25 (0.045 token)"], ["Computer 2", "2", "$85.35 (1.707 tokens)"]]);
-  assert.deepStrictEqual(tables[3], [["Holly Holder (you)", "8", "$87.60 (1.752 tokens)", "Dec 31, 2026"], ["Gus Guest", "3", "$1.50 (0.03 token)", "Dec 31, 2026"]]);
+  assert.deepStrictEqual(tables[3], [["Holly Holder (you)", "8", "$87.60 (1.752 tokens)", "1.752 tokens", "Dec 31, 2026"], ["Gus Guest", "3", "$1.50 (0.03 token)", "0.02 token", "Dec 31, 2026"]]);
   // the holder sees what each person used on each computer (usage's sharing.people[i].computers); a computer with no name is numbered
   assert.deepStrictEqual([...h.document.querySelectorAll("#word-usage table")][4].querySelectorAll("thead th").length, 5);
   assert.deepStrictEqual(tables[4], [["Holly Holder (you)", "OFFICE-PC", "6", "$2.25 (0.045 token)", "Dec 31, 2026"], ["Holly Holder (you)", "Computer 2", "2", "$85.35 (1.707 tokens)", "Dec 31, 2026"],
@@ -170,7 +170,7 @@ test("back from the payment page signed out: the payment is credited after signi
 
 test("who shares my tokens: add by email, the waiting invitation, cancel it, remove a person", async () => {
   const w = world(), h = await page(w);
-  assert.deepStrictEqual(rows(h, "#word-people .cardrow .what"), [["Gus Guest", "gus@zztest.test. Used $1.50 (0.03 token), last on Dec 31, 2026."]]);
+  assert.deepStrictEqual(rows(h, "#word-people .cardrow .what"), [["Gus Guest", "gus@zztest.test. Used $1.50 (0.03 token), 0.02 token this month, last on Dec 31, 2026.", "No allotment: may use the whole balance."]]);
   assert.strictEqual(h.$("word-invitations"), null);
   assert.strictEqual(h.document.querySelector('label[for="word-invite"]').textContent, "Add a person by email");
   // an address that is not one is stopped here
@@ -399,6 +399,75 @@ test("an invitation that is closed, or for another address, says so in the serve
   // a link that is not an invitation's is not one
   h = await page(world(Object.assign({}, NOBODY, MAX)), { hash: "#invite=<script>" });
   assert.strictEqual(h.$("word-invited"), null);
+  h.close();
+});
+
+test("the holder allots a person tokens: on the person's row, and with an invitation", async () => {
+  const BAD = "Enter a number of tokens from 0 to 10,000. Leave it empty for no limit.";
+  const w = world(), h = await page(w);
+  const lot = () => h.text(h.document.querySelector("#word-people .lot"));
+  assert.strictEqual(lot(), "No allotment: may use the whole balance.");
+  assert.strictEqual(h.text(act(h, "allot")), "Allot tokens");
+  assert.strictEqual(h.$("word-allot-form"), null, "the box opens when asked for");
+  h.click(act(h, "allot")); await h.settle();
+  assert.strictEqual(h.document.querySelector('label[for="word-allot"]').textContent, "Tokens Gus Guest may use in all (leave empty for no limit)");
+  assert.strictEqual(h.document.activeElement.id, "word-allot");
+  // a figure that is not one is stopped here
+  for (const bad of ["lots", "-1", "10001", "1e3"]) {
+    h.type("word-allot", bad); h.submit("word-allot-form"); await h.settle();
+    assert.strictEqual(h.text("word-allot-why"), BAD, bad);
+  }
+  assert.strictEqual(h.calls(/share\/allot/).length, 0);
+  h.type("word-allot", " 1.5 "); h.submit("word-allot-form"); await h.settle();
+  assert.deepStrictEqual(h.calls(/share\/allot/).map((c) => c[1]), [{ member_id: "m2", tokens: 1.5 }]);
+  assert.strictEqual(lot(), "Allotted 1.5 tokens: 1.47 tokens left.");
+  assert.strictEqual(h.text("word-share-said"), "Gus Guest may now use 1.5 tokens in all. To give more, raise it.");
+  assert.strictEqual(h.$("word-allot-form"), null);
+  assert.strictEqual(h.text(act(h, "allot")), "Change allotment");
+  assert.strictEqual(h.document.activeElement.id, "word-share-title", "the keyboard stays in the card");
+  // changed: the box starts from what is set; Cancel leaves it; emptied: no limit of their own again
+  h.click(act(h, "allot")); await h.settle();
+  assert.strictEqual(h.$("word-allot").value, "1.5");
+  h.click(act(h, "allot-cancel")); await h.settle();
+  assert.strictEqual(h.$("word-allot-form"), null);
+  assert.strictEqual(h.calls(/share\/allot/).length, 1);
+  h.click(act(h, "allot")); await h.settle();
+  h.type("word-allot", ""); h.submit("word-allot-form"); await h.settle();
+  assert.deepStrictEqual(h.calls(/share\/allot/)[1][1], { member_id: "m2", tokens: null });
+  assert.strictEqual(lot(), "No allotment: may use the whole balance.");
+  assert.strictEqual(h.text("word-share-said"), "Gus Guest may now use the whole balance.");
+  // with an invitation: the allotment is theirs from the moment they accept
+  assert.strictEqual(h.document.querySelector('label[for="word-invite-allot"]').textContent, "Tokens they may use (optional)");
+  h.type("word-invite", "ivy@zztest.test"); h.type("word-invite-allot", "plenty"); h.submit("word-invite-form"); await h.settle();
+  assert.strictEqual(h.text("word-invite-allot-why"), BAD);
+  assert.strictEqual(h.calls(/share\/invite/).length, 0);
+  h.type("word-invite-allot", "2"); h.submit("word-invite-form"); await h.settle();
+  assert.deepStrictEqual(h.calls(/share\/invite/).map((c) => c[1]), [{ email: "ivy@zztest.test", allot_tokens: 2 }]);
+  assert.match(h.text(h.document.querySelector("#word-invitations .what span")), /^Invitation sent\. It works until Jan 13, 2027\. Allotted 2 tokens\.$/);
+  // the server's refusal is said in its words, and the person can try again
+  w.refuse["/api/addin/share/allot"] = { status: 404, error: WORDS.PERSON_NONE };
+  h.click(act(h, "allot")); await h.settle();
+  h.type("word-allot", "3"); h.submit("word-allot-form"); await h.settle();
+  assert.strictEqual(h.text("word-share-said"), WORDS.PERSON_NONE);
+  assert.strictEqual(h.$("word-allot-save").disabled, false);
+  assert.deepStrictEqual(h.seen.errors, []);
+  h.close();
+});
+
+test("a person with an allotment sees what they may still use, and is told when it is used up", async () => {
+  const lotted = (wallet) => world(Object.assign({}, SHARER, { wallet: Object.assign({}, SHARER.wallet, wallet) }));
+  let h = await page(lotted({ balance_usd: 10, balance_tokens: 0.2, low: true, allot_tokens: 1, allot_used_tokens: 0.8, allot_left_tokens: 0.2 }));
+  assert.strictEqual(h.text("word-balance"), "$10.00 (0.2 token)");
+  assert.strictEqual(h.text(h.document.querySelector("#word-card .banner.warn")), "You have 0.2 token left to use. Ask Holly Holder for more.");
+  assert.deepStrictEqual(facts(h).filter((f) => f[0] === "Allotted to you"), [["Allotted to you", "1 token, 0.2 token left"]]);
+  h.close();
+  h = await page(lotted({ balance_usd: 0, balance_tokens: 0, low: true, out: true, allot_tokens: 1, allot_used_tokens: 1, allot_left_tokens: 0 }));
+  assert.strictEqual(h.text(h.document.querySelector("#word-card .banner.bad")), "You have used the tokens Holly Holder allotted to you. Ask them for more. Reading and the free checks still work.");
+  h.close();
+  // with no allotment nothing of it is shown, and an empty balance is the holder's to fill
+  h = await page(lotted({ balance_usd: 0, balance_tokens: 0, low: true, out: true }));
+  assert.strictEqual(h.text(h.document.querySelector("#word-card .banner.bad")), "The balance you use is used up. Ask Holly Holder to buy tokens. Reading and the free checks still work.");
+  assert.deepStrictEqual(facts(h).filter((f) => f[0] === "Allotted to you"), []);
   h.close();
 });
 

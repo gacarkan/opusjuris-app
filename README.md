@@ -21,7 +21,10 @@ The Sign in link on www.opusjuris.com points here.
   fee; prepaid tokens). It adds to `/join/` the choice of the MCP membership,
   Word or both, and to `/member/` the balance, buying tokens, usage, who shares
   the tokens, the computers, the download and an invitation's link
-  (`/member/#invite=...`). Nothing of it shows unless the back end answers
+  (`/member/#invite=...`). The holder may allot each person who shares
+  the tokens a number of them (on the person's row, or with the invitation): a
+  ceiling on that person's whole use, raised to give more. The holder also sees
+  what each person used this month. Nothing of it shows unless the back end answers
   `POST /api/addin/about` with `{ ok: true, on: true }`; any other answer, or
   none, leaves both pages as they were. The prices and rules are stated once,
   at the top of that file. Raise its own `?v=` when it changes.

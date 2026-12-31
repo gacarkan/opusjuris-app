@@ -93,7 +93,18 @@ test("usage: day by day, and for the holder each person on each computer", { ski
   assert.deepStrictEqual(rows.map((p) => [!!p.holder, !!p.removed]), [[true, false], [false, false], [false, true]]);
   rows.forEach((p) => Object.keys(p).forEach((k) => assert.match(sharing, new RegExp('"' + k + '":|\\b' + k + "="), k + " is set by the server's sharing()")));
   const all = [...new Set(rows.flatMap((p) => Object.keys(p)))].sort();
-  assert.deepStrictEqual(all, [...new Set(keysIn(sharing.slice(0, sharing.indexOf('return {"people"'))).concat(["calls", "used_usd", "used_tokens", "last_used"]))].sort());
+  assert.deepStrictEqual(all, [...new Set(keysIn(sharing.slice(0, sharing.indexOf('return {"people"'))).concat(["calls", "used_usd", "used_tokens", "used_month_tokens", "last_used"]))].sort());
+  // an allotment: every person on the balance carries allot_tokens (null: none), and what is left of it once one is set
+  assert.ok(rows[1].allot_tokens === null && !("allot_left_tokens" in rows[1]) && !("allot_tokens" in rows[0]) && !("allot_tokens" in rows[2]));
+  w.people[0].allot_tokens = 1;
+  assert.deepStrictEqual([S.sharing(w).people[1].allot_tokens, S.sharing(w).people[1].allot_left_tokens], [1, 0.97]);
+  assert.match(sharing, /if r\.get\("allot_tokens"\) is not None:\n\s+r\.update\(allot_left_tokens=/);
+  // the person themselves is shown what they may still use (wa.shown_for), with the three figures beside it
+  const shown = fn(RULES, "shown_for");
+  assert.match(shown, /left = max\(Decimal\(0\), min\(b\["_tokens"\], a\["left"\]\)\)/);
+  const lotted = S.whoami(S.world({ wallet: { role: "member", holder: "Holly Holder", balance_usd: 10, balance_tokens: 0.2, low: true, out: false, allot_tokens: 1, allot_used_tokens: 0.8, allot_left_tokens: 0.2 }, people: [] })).wallet;
+  for (const k of ["allot_tokens", "allot_used_tokens", "allot_left_tokens"]) { assert.ok(k in lotted, k); assert.match(shown, new RegExp("\\b" + k + "=float\\(")); }
+  assert.match(fn(ROUTES, "_wallet_view"), /wa\.shown_for\(db, w, role, m\["id"\]\)/);
   assert.strictEqual(rows[2].name, "", "someone removed since is listed by their email alone");
   w.invitations.push({ id: "inv1", email: "ivy@zztest.test", mail_sent: true, expires: "2027-01-13T15:00:00+00:00" });
   assert.deepStrictEqual(keys(S.sharing(w).invitations[0]), keysIn(sharing.slice(sharing.indexOf('"invitations"') + 14)));
@@ -135,7 +146,7 @@ test("every refusal the stub words is in the server's own words, and every route
   // the routes
   const theirs = new Set([...ROUTES.matchAll(/@bp\.route\("\/([a-z/-]+)"/g)].map((m) => m[1]));
   const server = S.wordServer(S.world());
-  for (const route of ["about", "join", "whoami", "usage", "machines", "download", "buy", "buy/done", "machine/remove", "share/invite", "share/remove", "share/list", "share/accept"]) {
+  for (const route of ["about", "join", "whoami", "usage", "machines", "download", "buy", "buy/done", "machine/remove", "share/invite", "share/allot", "share/remove", "share/list", "share/accept"]) {
     assert.ok(theirs.has(route), "the server has /api/addin/" + route);
     assert.notStrictEqual(await server("/api/addin/" + route, {}, { Authorization: "Bearer tok-holly@zztest.test" }, { email: "holly@zztest.test" }), null, "the stub answers " + route);
   }

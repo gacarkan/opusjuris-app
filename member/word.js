@@ -197,6 +197,10 @@
   const PAY_SOON = "Buying tokens is not open yet. It opens soon.";
   const AGREE = "Read and accept the " + R.terms.name + " to continue.";
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  // A person's allotment (the server's word_addin.py: allot_of, ALLOT_MAX): tokens, from 0 to 10,000; empty is no limit.
+  const ALLOT_BAD = "Enter a number of tokens from 0 to 10,000. Leave it empty for no limit.";
+  const allotTyped = (box) => { const t = String((box && box.value) || "").trim().replace(/,/g, ""); return { empty: t === "", ok: t === "" || (/^\d+(\.\d+)?$/.test(t) && Number(t) <= 10000), n: t === "" ? null : Number(t) }; };
+  const allotted = (x) => !!x && x.allot_tokens != null && Number.isFinite(Number(x.allot_tokens));
 
   function start(ctx) {
     const PAGE = ctx.page, ui = ctx.ui;
@@ -588,6 +592,8 @@
       const trying = !!t && t.started === true && !t.ended;            // the free token is theirs to use
       const ended = !!t && t.ended === true && !t.bought && who.may_use === false;     // the trial is over and nothing was bought: no tool until they buy
       const one = R.freeTokens <= 1, left = Math.max(0, Math.round(num(t && t.days_left)));
+      // someone the holder allotted so many tokens: what they are shown as their balance is what they may still use
+      const lot = !holder && allotted(w), lotOut = lot && num(w.allot_left_tokens) <= 0;
       const notes = [];
       if (!w) notes.push(["warn", who.why_not || "You have no balance yet. Buy tokens to start."]);
       else if (ended) notes.push(["bad", who.why_not || "Your trial has ended. Buy tokens to go on."]);
@@ -596,8 +602,10 @@
       else if (waiting && out) notes.push(["ok", "Your " + (one ? "free token is" : "free tokens are") + " added the first time you sign in from Word on your computer." +
         (R.trialDays ? " Your " + R.trialDays + "-day trial starts then." : "")]);
       else if (out) notes.push(["bad", holder ? "Your balance is used up. The charged tools in Word are off until you buy tokens. Reading and the free checks still work." :
+        lotOut ? "You have used the tokens " + owner + " allotted to you. Ask them for more. Reading and the free checks still work." :
         "The balance you use is used up. Ask " + owner + " to buy tokens. Reading and the free checks still work."]);
       else if (low) notes.push(["warn", holder ? "Your balance is low: under " + whole(lowUnder) + ". Buy tokens so your work in Word is not stopped." :
+        lot ? "You have " + tokens(w.balance_tokens) + " left to use. Ask " + owner + " for more." :
         "The balance you use is low: under " + whole(lowUnder) + ". Ask " + owner + " to buy tokens."]);
       if (capped) notes.push(["warn", "You have reached your spending limit for " + ({ month: "this month", all: "now" }[spend.period] || "today") + ". To raise it, write to " + R.mail + "."]);
       if (trying && t.ends_at) notes.push(["ok", "Your trial has " + days(left) + " left. It ends on " + date(t.ends_at) + ". What is left of your free " +
@@ -610,6 +618,7 @@
       facts.push(["Computers", ((who.machines || []).length) + " of " + (who.machine_limit || R.machines)]);
       if (holder && who.sharing) facts.push(["People sharing", String((who.sharing.people || []).filter((p) => !p.holder && !p.removed).length)]);
       if (!holder) facts.push(["Tokens bought by", owner]);
+      if (lot) facts.push(["Allotted to you", tokens(w.allot_tokens) + ", " + tokens(w.allot_left_tokens) + " left"]);
       let buying;
       if (!holder) buying = '<p class="sub" id="word-no-buy">Only ' + esc(owner) + " buys tokens for this balance.</p>";
       else if (who.buying_open === false) buying = '<p class="sub" id="word-no-buy">' + esc(freeOn() ? PAY_SOON : PAY_CLOSED) + "</p>";
@@ -652,8 +661,9 @@
           parts.push("<h3>By computer</h3>" + table(["Computer", "Calls", "Used"], sum("machine").map((e) => [e[0] ? machineName(e[0]) : "Not from a computer", String(e[1].calls), used(e[1].usd, e[1].tok)])));
         }
         const people = (u.sharing || (state.who && state.who.sharing) || {}).people;
-        if (Array.isArray(people) && people.some((p) => !p.holder)) parts.push("<h3>By person</h3>" + table(["Person", "Calls", "Used", "Last used"],
-          people.map((p) => [(p.name || p.email || "") + (p.holder ? " (you)" : p.removed ? " (removed)" : ""), String(num(p.calls)), used(p.used_usd, p.used_tokens), date(p.last_used)])));
+        if (Array.isArray(people) && people.some((p) => !p.holder)) parts.push("<h3>By person</h3>" + table(["Person", "Calls", "Used", "This month", "Last used"],
+          people.map((p) => [(p.name || p.email || "") + (p.holder ? " (you)" : p.removed ? " (removed)" : ""), String(num(p.calls)), used(p.used_usd, p.used_tokens),
+            tokens(p.used_month_tokens), date(p.last_used)])));
         // the holder sees each person's use computer by computer (usage's sharing.people[i].computers)
         const each = [];
         if (Array.isArray(people) && people.some((p) => !p.holder)) people.forEach((p) => (Array.isArray(p.computers) ? p.computers : []).forEach((c, i) => each.push([
@@ -668,16 +678,26 @@
 
     function shareCard() {
       const s = state.who.sharing || {}, people = (s.people || []).filter((p) => !p.holder), waiting = s.invitations || [];
+      // each person: what they used (ever, and this month), what the holder allotted them and what is left of it
+      const allotForm = (p) => '<form class="addrow" id="word-allot-form" data-id="' + esc(p.member_id) + '" data-who="' + esc(p.name || p.email) + '" novalidate><div class="field"><label for="word-allot">Tokens ' +
+        esc(p.name || p.email) + ' may use in all (leave empty for no limit)</label><input id="word-allot" type="text" inputmode="decimal" autocomplete="off" value="' + (allotted(p) ? esc(String(p.allot_tokens)) : "") +
+        '"></div><button class="btn quiet" id="word-allot-save">Save</button><button type="button" class="link muted" data-act="allot-cancel">Cancel</button></form>';
       const person = (p) => '<div class="cardrow plain"><div class="what"><b>' + esc(p.name || p.email) + "</b><span>" + esc((p.name ? p.email + ". " : "") + "Used " + used(p.used_usd, p.used_tokens) +
-        (p.last_used ? ", last on " + date(p.last_used) : "") + ".") + '</span></div><div class="acts">' +
-        (p.removed ? '<span class="sub">Removed</span>' : '<button type="button" class="link danger" data-act="remove-person" data-id="' + esc(p.member_id) + '" data-who="' + esc(p.name || p.email) + '">Remove</button>') + "</div></div>";
+        (p.used_month_tokens != null ? ", " + tokens(p.used_month_tokens) + " this month" : "") + (p.last_used ? ", last on " + date(p.last_used) : "") + ".") + "</span>" +
+        (p.removed ? "" : '<span class="lot">' + esc(allotted(p) ? "Allotted " + tokens(p.allot_tokens) + ": " + tokens(p.allot_left_tokens) + " left." : "No allotment: may use the whole balance.") + "</span>") +
+        '</div><div class="acts">' +
+        (p.removed ? '<span class="sub">Removed</span>' : '<button type="button" class="link" data-act="allot" data-id="' + esc(p.member_id) + '">' + (allotted(p) ? "Change allotment" : "Allot tokens") + "</button>" +
+          '<button type="button" class="link danger" data-act="remove-person" data-id="' + esc(p.member_id) + '" data-who="' + esc(p.name || p.email) + '">Remove</button>') + "</div></div>" +
+        (!p.removed && view.allot === p.member_id ? allotForm(p) : "");
       const asked_ = (i) => '<div class="cardrow plain"><div class="what"><b>' + esc(i.email) + "</b><span>" +
-        esc((i.mail_sent ? "Invitation sent." : "Invitation made. The email was not sent: give the person the link yourself.") + (i.expires ? " It works until " + date(i.expires) + "." : "")) +
+        esc((i.mail_sent ? "Invitation sent." : "Invitation made. The email was not sent: give the person the link yourself.") + (i.expires ? " It works until " + date(i.expires) + "." : "") +
+          (allotted(i) ? " Allotted " + tokens(i.allot_tokens) + "." : "")) +
         '</span></div><div class="acts"><button type="button" class="link danger" data-act="remove-invite" data-id="' + esc(i.id) + '" data-who="' + esc(i.email) + '">Cancel invitation</button></div></div>';
-      return '<section class="card" id="word-share"><div class="head"><div><h2 id="word-share-title">Who shares my tokens</h2><div class="sub">People you add use your tokens in Word, each with their own account. You see what each one uses. Only you buy tokens.</div></div></div>' +
+      return '<section class="card" id="word-share"><div class="head"><div><h2 id="word-share-title">Who shares my tokens</h2><div class="sub">People you add use your tokens in Word, each with their own account. You see what each one uses, and you can allot each one a number of tokens. Only you buy tokens.</div></div></div>' +
         '<div class="cards" id="word-people">' + (people.length ? people.map(person).join("") : '<div class="empty">No one shares your tokens yet.</div>') + "</div>" +
         (waiting.length ? '<h3>Invitations waiting</h3><div class="cards" id="word-invitations">' + waiting.map(asked_).join("") + "</div>" : "") +
         '<form class="addrow" id="word-invite-form" novalidate><div class="field"><label for="word-invite">Add a person by email</label><input id="word-invite" type="email" autocomplete="off" inputmode="email"></div>' +
+        '<div class="field"><label for="word-invite-allot">Tokens they may use (optional)</label><input id="word-invite-allot" type="text" inputmode="decimal" autocomplete="off"></div>' +
         '<button class="btn quiet" id="word-invite-send">Send invitation</button></form>' +
         '<div class="word-note">' + said("word-share-said") + "</div>" +
         (view.link ? '<div class="copy"><code id="word-link">' + esc(view.link) + '</code><button type="button" class="btn quiet sm" data-act="copy-link">Copy</button></div>' : "") + "</section>";
@@ -815,6 +835,12 @@
         redraw();
         return;
       }
+      if (act === "allot" || act === "allot-cancel") {
+        view.allot = act === "allot" ? id : "";
+        say("word-share-said", "");
+        if (act === "allot") { redraw(); if ($("word-allot")) $("word-allot").focus(); } else redraw("word-share-title");
+        return;
+      }
       if (act === "remove-person" || act === "remove-invite") {
         const person = act === "remove-person";
         const sure = person ? { title: "Remove " + name + "?", text: "They stop using your tokens at once. What they used stays in your usage.", yes: "Remove", no: "Keep", danger: true } :
@@ -841,16 +867,34 @@
         } catch (err) { b.disabled = false; await failed(err); }
       }
     }
-    async function sent(e) {
-      if (e.target.id !== "word-invite-form") return;
+    // the holder allots a person so many tokens, or (the box left empty) takes the limit away
+    async function allot(e) {
       e.preventDefault();
-      const box = $("word-invite"), to = box.value.trim().toLowerCase(), b = $("word-invite-send");
+      const f = e.target, box = $("word-allot"), b = $("word-allot-save"), name = f.dataset.who, typed = allotTyped(box);
       ui.problem(box, "");
-      if (!EMAIL.test(to)) { ui.problem(box, to ? "Enter a valid email address." : "Enter the person's email."); box.focus(); return; }
+      if (!typed.ok) { ui.problem(box, ALLOT_BAD); box.focus(); return; }
       say("word-share-said", "");
       b.disabled = true;
       try {
-        const j = await call("share/invite", { email: to }, true);
+        const j = await call("share/allot", { member_id: f.dataset.id, tokens: typed.n }, true);
+        state.who.sharing = j.sharing || state.who.sharing;
+        view.allot = "";
+        view.said["word-share-said"] = typed.n === null ? name + " may now use the whole balance." : name + " may now use " + tokens(typed.n) + " in all. To give more, raise it.";
+        redraw("word-share-title");
+      } catch (err) { b.disabled = false; await failed(err, "word-share-said"); }
+    }
+    async function sent(e) {
+      if (e.target.id === "word-allot-form") return allot(e);
+      if (e.target.id !== "word-invite-form") return;
+      e.preventDefault();
+      const box = $("word-invite"), to = box.value.trim().toLowerCase(), b = $("word-invite-send"), lot = $("word-invite-allot"), typed = allotTyped(lot);
+      ui.problem(box, ""); if (lot) ui.problem(lot, "");
+      if (!EMAIL.test(to)) { ui.problem(box, to ? "Enter a valid email address." : "Enter the person's email."); box.focus(); return; }
+      if (!typed.ok) { ui.problem(lot, ALLOT_BAD); lot.focus(); return; }
+      say("word-share-said", "");
+      b.disabled = true;
+      try {
+        const j = await call("share/invite", typed.empty ? { email: to } : { email: to, allot_tokens: typed.n }, true);
         state.who.sharing = j.sharing || state.who.sharing;
         view.link = j.mail === "sent" ? "" : j.link || "";
         view.said["word-share-said"] = j.mail === "sent" ? "Invitation sent to " + to + ". The link works for " + R.inviteDays + " days." :
