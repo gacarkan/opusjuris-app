@@ -5,7 +5,10 @@ seats, and to manage billing (a card or bank account, invoices). One static
 page, no build, published to GitHub Pages from `main` at app.opusjuris.com.
 The Sign in link on www.opusjuris.com points here.
 
-- `index.html`, `app.js`: the page.
+- `index.html`, `app.js`: the page. Opus Juris staff (the staff code and an owner's email)
+  see the company screen instead: Firms, Invoices and Health (one page of
+  lights, green, red or grey, from the back end's `POST /api/admin/health`; a
+  red or grey light carries its reason as a tooltip).
 - `join/` and `member/` (`member/member.js`, `member/member.css`): MCP-only
   members (one person, no firm, $95 a month after a 7-day trial). `/join/`
   registers (name, email, emailed code); `/member/` is their sign-in and

@@ -619,14 +619,16 @@
   });
   function showFirm() { $("main-owner").classList.add("hidden"); $("nav-owner").classList.add("hidden"); $("main-firm").classList.remove("hidden"); $("nav-firm").classList.remove("hidden"); }
   function oflash(kind, text) { const f = $("owner-flash"); f.className = "banner " + (text ? kind : "hidden"); f.textContent = text || ""; }
-  // Firms or Invoices, kept in the address (#invoices) so a refresh stays put
+  // Firms, Invoices or Health, kept in the address (#invoices, #health) so a refresh stays put
+  const OWNER_TABS = ["firms", "invoices", "health"];
   function showOwnerTab(name) {
-    const inv = name === "invoices";
-    $("otab-firms").classList.toggle("hidden", inv);
-    $("otab-invoices").classList.toggle("hidden", !inv);
-    document.querySelectorAll("#nav-owner .nav-item").forEach((b) => b.classList.toggle("on", b.dataset.otab === (inv ? "invoices" : "firms")));
-    const want = inv ? "#invoices" : "";
+    const tab = OWNER_TABS.includes(name) ? name : "firms";
+    OWNER_TABS.forEach((t) => $("otab-" + t).classList.toggle("hidden", t !== tab));
+    document.querySelectorAll("#nav-owner .nav-item").forEach((b) => b.classList.toggle("on", b.dataset.otab === tab));
+    const want = tab === "firms" ? "" : "#" + tab;
     if (location.hash !== want) history.replaceState(null, "", location.pathname + want);
+    // the lights are asked for when the page is opened, and again when it is opened a minute or more later
+    if (tab === "health" && Date.now() - healthState.at > 60000) loadHealth(false);
   }
   document.querySelectorAll("#nav-owner .nav-item").forEach((b) => b.addEventListener("click", () => showOwnerTab(b.dataset.otab)));
   async function enterOwner() {
@@ -637,7 +639,7 @@
     $("firm").textContent = "Opus Juris";
     const { data } = await sb.auth.getSession();
     $("me").textContent = data && data.session && data.session.user ? data.session.user.email : "";
-    showOwnerTab(location.hash === "#invoices" ? "invoices" : "firms");
+    showOwnerTab(location.hash.slice(1));
     const sk = (w) => '<span class="skel" style="width:' + w + '"></span>';
     for (const id of ["os-firms", "os-monthly", "os-open"]) { $(id).innerHTML = sk("60%"); $(id + "-s").innerHTML = sk("50%"); }
     await loadCompany();
@@ -717,6 +719,109 @@
     } catch (err) { if (await expiredOut(err)) return; oflash("bad", err.message); }
     $("owner-save").disabled = false;
   });
+
+  // ── the owner's Health page ──
+  // Every system as one light: green, red, or grey for what could not be checked (the back end's health.py,
+  // POST /api/admin/health). A red or grey light carries its explanation as its tooltip. Nothing is changed
+  // by looking: the server only reads, and asks an outside service again a few minutes after the last time
+  // at the earliest, however often Refresh is pressed.
+  const healthState = { at: 0, busy: false };
+  const clock = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }); };
+  function sinceText(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return "";
+    const today = d.toDateString() === new Date().toDateString();
+    return " Red since " + (today ? "" : d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ", ") + clock(iso) + ".";
+  }
+  function lightHtml(l) {
+    const kind = l.ok === true ? "ok" : l.ok === false ? "bad" : "off";
+    const tip = l.ok === true ? "" : String(l.why || "") + (l.ok === false && l.since ? sinceText(l.since) : "");
+    const state = l.ok === true ? "working" : l.ok === false ? "problem" : "not checked";
+    return '<span class="hl ' + kind + '" role="listitem" data-light="' + esc(l.id) + '"' + (tip ? ' tabindex="0" title="' + esc(tip) + '" data-tip="' + esc(tip) + '"' : "")
+      + ' aria-label="' + esc(l.name + ": " + state + (tip ? ". " + tip : "")) + '"><i class="dot"></i><span>' + esc(l.name) + "</span>" + (l.value ? "<small>" + esc(l.value) + "</small>" : "") + "</span>";
+  }
+  function drawHealth(j) {
+    const groups = Array.isArray(j.groups) ? j.groups : [];
+    let bad = 0, off = 0;
+    groups.forEach((g) => (g.lights || []).forEach((l) => { if (l.ok === false) bad++; else if (l.ok !== true) off++; }));
+    $("health-groups").innerHTML = groups.map((g) => '<div class="hrow"><h2>' + esc(g.name) + '</h2><div class="hlights" role="list">' + (g.lights || []).map(lightHtml).join("") + "</div></div>").join("");
+    const c = $("health-count");
+    c.className = "health-count " + (bad ? "bad" : "ok");
+    c.innerHTML = '<i class="dot"></i><span>' + (bad ? bad + (bad === 1 ? " problem" : " problems") : "All systems working") + "</span>" + (off ? "<small>" + off + " not checked</small>" : "");
+    $("health-when").textContent = j.checked_at ? "Checked " + clock(j.checked_at) : "";
+    const mins = Math.round((Number(j.outside_every_s) || 0) / 60);
+    $("health-note").textContent = mins ? "Outside services, such as the mail server, the payment service and CourtListener, are asked at most every " + mins + " minutes, so their lights can be that far behind." : "";
+  }
+  // The server itself gave no report: one red light says so, with the reason.
+  function healthDown(why) {
+    drawHealth({ checked_at: new Date().toISOString(), groups: [{ name: "Server", lights: [{ id: "server", name: "The server does not answer", ok: false, why }] }] });
+  }
+  async function loadHealth(fresh) {
+    if (healthState.busy) return;
+    healthState.busy = true;
+    $("health-refresh").disabled = true;
+    try {
+      const { data } = await sb.auth.getSession();
+      if (!data || !data.session) throw new Error("expired");
+      const stop = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = setTimeout(() => { if (stop) stop.abort(); }, 30000);
+      let res;
+      try {
+        res = await fetch(API + "/api/admin/health", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + data.session.access_token },
+          body: JSON.stringify(fresh ? { fresh: true } : {}), signal: stop ? stop.signal : undefined });
+      } catch (e) {
+        healthDown("This page could not reach the server (" + API.replace(/^https?:\/\//, "") + "). Check your own internet connection first. If other sites open, the server is down: the account pages, MCP and Word are stopped. Tell support.");
+        return;
+      } finally { clearTimeout(timer); }
+      const j = await res.json().catch(() => null);
+      if (res.status === 401) throw new Error("expired");
+      if (!res.ok || !j || !j.ok || !Array.isArray(j.groups)) {
+        healthDown("The server answered with an error (status " + res.status + ") instead of the report" + (j && j.error ? ": " + j.error : ".") + " The account pages may be failing too. Press Refresh; if it stays red, tell support.");
+        return;
+      }
+      drawHealth(j);
+    } catch (err) {
+      if (await expiredOut(err)) return;
+      healthDown("The report could not be read. Press Refresh; if it stays red, tell support.");
+    } finally {
+      healthState.busy = false; healthState.at = Date.now();
+      $("health-refresh").disabled = false;
+    }
+  }
+  $("health-refresh").addEventListener("click", () => loadHealth(true));
+  // A light's explanation, shown under it on hover, on focus (the Tab key) and on a tap. Its title is taken over
+  // as data-tip on the way, so the browser's own tooltip does not show a second time.
+  (function healthTips() {
+    const box = $("otab-health");
+    let tip = null, cur = null;
+    const words = (e) => {
+      if (e.hasAttribute("title")) { const t = e.getAttribute("title"); e.removeAttribute("title"); if (t) e.setAttribute("data-tip", t); }
+      return e.getAttribute("data-tip") || "";
+    };
+    const lit = (ev) => (ev.target && ev.target.closest ? ev.target.closest("[data-tip], [title]") : null);
+    function hide() { cur = null; if (tip) tip.classList.remove("on"); }
+    function show(e) {
+      const t = words(e);
+      if (!t) return;
+      if (!tip) { tip = document.createElement("div"); tip.className = "htip"; tip.id = "health-tip"; tip.setAttribute("role", "tooltip"); document.body.appendChild(tip); }
+      tip.textContent = t;
+      tip.classList.add("on");
+      cur = e;
+      // under the light; above it when there is no room below; kept inside the page
+      const r = e.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, vw = document.documentElement.clientWidth || window.innerWidth || 0, vh = window.innerHeight || 0;
+      let y = r.bottom + 8;
+      if (y + h > vh - 8 && r.top - h - 8 >= 8) y = r.top - h - 8;
+      tip.style.left = Math.round(Math.max(8, Math.min(r.left, vw - w - 8))) + "px";
+      tip.style.top = Math.round(y) + "px";
+    }
+    box.addEventListener("mouseover", (ev) => { const e = lit(ev); if (e === cur) return; hide(); if (e) show(e); });
+    box.addEventListener("mouseout", (ev) => { if (cur && (!ev.relatedTarget || !cur.contains(ev.relatedTarget))) hide(); });
+    box.addEventListener("focusin", (ev) => { const e = lit(ev); if (e) show(e); });
+    box.addEventListener("focusout", hide);
+    box.addEventListener("click", (ev) => { const e = lit(ev); if (e) show(e); else hide(); });
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") hide(); });
+    window.addEventListener("scroll", hide, true);
+  })();
 
   // ── start ──
   (async function boot() {

@@ -251,6 +251,28 @@
   .inv-list td.act { text-align: right; } .inv-list .tag { margin-left: 6px; } .inv-list th.num, .inv-list td.num { padding-right: 18px; }
   .acct-list th.num, .acct-list td.num { padding-right: 18px; }
   .acct-list tr[data-ref] { cursor: pointer; } .acct-list tr[data-ref]:hover td { background: var(--tint); }
+  /* the owner's Health page: each group a row of lights, a light a round dot with its name */
+  .health-tools { display: flex; align-items: center; gap: 12px; }
+  .health-count, .health { --h-ok: #16a34a; --h-bad: #dc2626; --h-off: #94a3b8; }
+  .health-count { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; font-size: 1.05rem; font-weight: 700; min-height: 1.6em; }
+  .health-count .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--h-off); }
+  .health-count.ok .dot { background: var(--h-ok); } .health-count.bad .dot { background: var(--h-bad); }
+  .health-count.bad span { color: var(--bad); }
+  .health-count small { font-size: .85rem; font-weight: 500; color: var(--muted); }
+  .health { padding: 6px 22px; }
+  .hrow { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 6px 18px; align-items: start; padding: 12px 0; }
+  .hrow + .hrow { border-top: 1px solid var(--line); }
+  .hrow h2 { font-size: .82rem; font-weight: 600; color: var(--muted); padding-top: 6px; }
+  .hlights { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+  .hl { display: inline-flex; align-items: center; gap: 8px; padding: 4px 11px 4px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-size: .88rem; font-weight: 600; cursor: default; }
+  .hl .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--h-ok); }
+  .hl small { font-size: .78rem; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .hl.bad { background: var(--bad-bg); border-color: transparent; color: var(--bad); cursor: help; } .hl.bad .dot { background: var(--h-bad); } .hl.bad small { color: inherit; }
+  .hl.off { color: var(--muted); cursor: help; } .hl.off .dot { background: var(--h-off); }
+  .health .skel.line { margin: 14px 0; }
+  .htip { position: fixed; z-index: 50; left: 0; top: 0; max-width: 320px; padding: 9px 12px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: .82rem; font-weight: 500; line-height: 1.4; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .1s linear; }
+  .htip.on { opacity: 1; visibility: visible; }
+  @media (max-width: 600px) { .hrow { grid-template-columns: 1fr; } .hrow h2 { padding-top: 0; } .health { padding: 4px 16px; } }
   @media (max-width: 900px) {
     #app { display: block; }
     .side { width: auto; height: auto; position: static; flex-direction: row; align-items: center; gap: 8px; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -298,6 +320,7 @@
       <nav class="nav hidden" id="nav-owner" aria-label="Sections">
         <button type="button" class="nav-item on" data-otab="firms"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/></svg>Firms</button>
         <button type="button" class="nav-item" data-otab="invoices"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8"/></svg>Invoices</button>
+        <button type="button" class="nav-item" data-otab="health"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Health</button>
       </nav>
       <nav class="nav" id="nav-firm" aria-label="Sections">
         <button type="button" class="nav-item on" data-tab="usage"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="8"/><rect x="12" y="6" width="3" height="12"/><rect x="17" y="13" width="3" height="5"/></svg>Usage</button>
@@ -470,6 +493,12 @@
           <div id="owner-paid" class="empty">Loading</div>
         </section>
       </section>
+      <section id="otab-health" class="hidden">
+        <div class="page-head"><div><h1>Health</h1><div class="sub">Every system, checked from the server. Point at a red or grey light to read why.</div></div><div class="health-tools"><span class="sub" id="health-when"></span><button type="button" class="btn sm quiet" id="health-refresh">Refresh</button></div></div>
+        <div class="health-count" id="health-count" role="status" aria-live="polite"></div>
+        <section class="card health" id="health-groups" aria-label="Systems"><span class="skel line"></span><span class="skel line"></span><span class="skel line"></span><span class="skel line"></span></section>
+        <div class="note" id="health-note"></div>
+      </section>
     </main>
     </div>
   </div>
@@ -477,6 +506,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script src="config.js?v=3"></script>
-  <script src="app.js?v=44"></script>
+  <script src="app.js?v=45"></script>
 </body>
 </html>
