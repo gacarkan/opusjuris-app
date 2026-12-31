@@ -1,0 +1,3 @@
+# Reports of the portal check are kept on this computer only, never committed.
+*
+!.gitignore
