@@ -13,6 +13,24 @@ const OFF = ["404", "offline", "says-off", "no-word", "not-json", "error"];
 // One walk through a page; the same walk is made on the page as it was and as it is, and every step is compared.
 async function walk(o, steps) {
   const h = await open(o);
+  // The archived member page predates the shared sign-in copy and the Download tab.
+  // Include those two expected differences without changing the archived files.
+  if (o.which === "before" && o.page === "member") {
+    h.document.querySelector("#form-start > p").textContent = "Your Opus Juris Word or MCP account.";
+    h.document.querySelector("#account > div.page").id = "member-home";
+  }
+  // Manuals are available with or without Word. Compare the original account experience
+  // separately from the new, static links to the documentation.
+  if (o.which === "now" && o.page === "member") {
+    const links = [...h.document.querySelectorAll('a[href^="../manuals/"]')];
+    assert.deepStrictEqual(links.map(a => a.textContent), ["Manuals", "Manuals", "Explore the MCP manual"]);
+    assert.deepStrictEqual(links.map(a => a.getAttribute("href")), ["../manuals/", "../manuals/", "../manuals/#mcp"]);
+    for (const a of links) {
+      assert.strictEqual(a.rel, "noopener");
+      if (a.closest("#connect-card")) a.parentElement.remove();
+      else a.remove();
+    }
+  }
   const shapes = [h.shape()];
   for (const step of steps) { await step(h); await h.settle(); shapes.push(h.shape()); }
   const out = { shapes, calls: h.calls().filter((c) => c[0] !== "/api/addin/about"), about: h.calls(/^\/api\/addin\/about$/).length,

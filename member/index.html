@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="member.css?v=8">
+<link rel="stylesheet" href="member.css?v=9">
 <link rel="stylesheet" href="../downloads.css?v=1">
 </head>
 <body data-page="member">
@@ -33,13 +33,13 @@
     </form>
     <div class="err" id="err" role="alert"></div>
   </section>
-  <div class="foot"><a href="https://opusjuris.com">opusjuris.com</a><a href="https://opusjuris.com/privacy">Privacy</a><a href="mailto:support@opusjuris.com">Help</a></div>
+  <div class="foot"><a class="manuals-link" href="../manuals/" target="_blank" rel="noopener">Manuals</a><a href="https://opusjuris.com">opusjuris.com</a><a href="https://opusjuris.com/privacy">Privacy</a><a href="mailto:support@opusjuris.com">Help</a></div>
 </main>
 
 <div id="account" class="hidden">
   <header class="top">
     <a class="brand" href="https://opusjuris.com" aria-label="Opus Juris"><picture><source srcset="../assets/logo-dark.png" media="(prefers-color-scheme: dark)"><img src="../assets/logo.png" alt="Opus Juris"></picture></a>
-    <div class="who"><span class="me"><b id="me-name"></b><span id="me-email"></span></span><button type="button" class="link muted" id="signout">Sign out</button></div>
+    <div class="who"><span class="me"><b id="me-name"></b><span id="me-email"></span></span><a class="link" href="../manuals/" target="_blank" rel="noopener">Manuals</a><button type="button" class="link muted" id="signout">Sign out</button></div>
   </header>
   <nav class="dl-nav hidden" id="dl-nav" aria-label="Sections">
     <button type="button" id="dl-account" aria-controls="member-home" aria-pressed="true">Account</button>
@@ -94,6 +94,7 @@
         <li>When asked to sign in, choose <b>MCP member</b> and enter the code we email you.</li>
       </ol>
       <p class="sub connect-alt">Using another AI app, or adding it by address? Use this address:</p>
+      <p class="sub"><a class="link" href="../manuals/#mcp" target="_blank" rel="noopener">Explore the MCP manual</a></p>
       <div class="copy"><code id="mcp-url"></code><button type="button" class="btn quiet sm" id="copy-url">Copy</button></div>
     </section>
 
@@ -109,7 +110,7 @@
 <script src="../config.js?v=3"></script>
 <script src="forms.js?v=8"></script>
 <script src="../downloads.js?v=2"></script>
-<script src="word.js?v=6"></script>
+<script src="word.js?v=7"></script>
 <script src="member.js?v=9"></script>
 </body>
 </html>

@@ -320,6 +320,7 @@
     }
     function install() {
       return "<h3>Install " + esc(R.name) + "</h3>" +
+        '<p><a class="link" href="../manuals/#word" target="_blank" rel="noopener">Open the Word Plugin manual</a></p>' +
         (window.OJDownloads && hasWord() ? '<p><button type="button" class="btn" data-word-download>Choose an installer</button></p>' :
           '<p class="sub" id="word-download-none">Refresh your account to check for installers.</p>') +
         '<ol class="steps">' + installSteps().map((s) => "<li>" + esc(s) + "</li>").join("") + '</ol><p class="sub word-note">Windows desktop Word only, for now.</p>';
