@@ -69,6 +69,7 @@
 
   // ── sign in ──
   function showSignin(msg) {
+    resetApiTokens();
     $("app").classList.add("hidden");
     $("signin").classList.remove("hidden");
     $("form-ref").classList.remove("hidden");
@@ -149,7 +150,7 @@
   }
   $("form-code").addEventListener("submit", (e) => { e.preventDefault(); verify(); });
   $("back").addEventListener("click", () => { clearCode(); showSignin(""); });
-  $("signout").addEventListener("click", async () => { await sb.auth.signOut({ scope: "local" }); setRef(""); location.href = location.pathname; });
+  $("signout").addEventListener("click", async () => { resetApiTokens(); await sb.auth.signOut({ scope: "local" }); setRef(""); location.href = location.pathname; });
 
   // ── the account ──
   function flash(kind, text) { const f = $("flash"); f.className = "banner " + kind; f.textContent = text; }
@@ -533,6 +534,8 @@
     if (location.hash !== want) history.replaceState(null, "", location.pathname + want);
     if (tab === "usage" && chartState.view === "chart" && current) drawChart();
     if (tab === "developer" && !devState.loaded) loadTokens();
+    if (tab !== "developer") resetApiTokens();
+    else if (!apiTokens.open) loadApiTokens();
   }
   document.querySelectorAll("#nav-firm .nav-item").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
@@ -615,6 +618,146 @@
       if (await expiredOut(err)) return;
       flash("bad", err.message);
       devState.asking = ""; drawTokens();
+    }
+  });
+  // The Suite API and MCP have separate credentials and response formats.
+  const apiTokens = { generation: 0, open: false, items: [], shown: "" };
+  const preset = ["cases:read", "time:read", "expenses:read"];
+  $("api-url").textContent = $("api-copy-url").dataset.copy = API + "/api/v2";
+  function clearApiSecret() {
+    $("api-value").textContent = "";
+    $("api-made").classList.add("hidden");
+    $("api-copy").textContent = "Copy";
+    apiTokens.shown = "";
+  }
+  function resetApiTokens() {
+    // Ignore in-flight responses after the user leaves this tab or signs out.
+    apiTokens.generation++;
+    apiTokens.open = false;
+    apiTokens.items = [];
+    clearApiSecret();
+    $("api-list").replaceChildren();
+    $("api-form").classList.add("hidden");
+    $("api-new").classList.remove("hidden");
+    $("api-new").disabled = true;
+    $("api-msg").textContent = "";
+  }
+  window.addEventListener("pagehide", resetApiTokens);
+  window.addEventListener("pageshow", e => {
+    if (e.persisted && !$("app").classList.contains("hidden") && !$("tab-developer").classList.contains("hidden") && ref !== OWNER_REF) loadApiTokens();
+  });
+  function drawApiTokens(asking) {
+    const rows = apiTokens.items.map(t => '<tr><td>' + esc(t.name) + '<br><code>…' + esc(t.token_hint) +
+      '</code></td><td class="api-grants">' + esc(t.scopes.join(", ")) + '</td><td>' + esc(when(t.expires_at)) +
+      '</td><td>' + esc(when(t.last_used_at) || "Never") + '</td><td class="act">' +
+      (asking === t.id
+        ? '<button type="button" class="link danger" data-api-revoke="' + esc(t.id) + '">Revoke token</button><button type="button" class="link" data-api-keep>Keep</button>'
+        : '<button type="button" class="link" data-api-ask="' + esc(t.id) + '">Revoke</button>') + '</td></tr>');
+    $("api-list").innerHTML = rows.length
+      ? '<table><thead><tr><th>Name</th><th>Permissions</th><th>Expires</th><th>Last used</th><th></th></tr></thead><tbody>' + rows.join("") + "</tbody></table>"
+      : '<div class="empty">No active API tokens.</div>';
+  }
+  function drawScopes(available) {
+    const names = { cases: "Cases", tasks: "Tasks", time: "Timesheets", expenses: "Expenses", shipping: "Shipping & subpoenas" };
+    $("api-scopes").innerHTML = Object.entries(names).map(([key, name]) =>
+      "<span>" + name + "</span>" + ["read", "write"].map(mode => {
+        const scope = key + ":" + mode;
+        return available.includes(scope)
+          ? '<label><input name="scope" type="checkbox" value="' + scope + '" aria-label="' + name + ' ' + mode + '">' + (mode === "read" ? "Read" : "Write") + '</label>'
+          : "<span>—</span>";
+      }).join("")).join("");
+    $("api-preset").disabled = !preset.every(s => available.includes(s));
+  }
+  function usePreset() {
+    $("api-form").querySelectorAll("[name=scope]").forEach(box => box.checked = preset.includes(box.value));
+  }
+  async function loadApiTokens() {
+    resetApiTokens();
+    apiTokens.open = true;
+    const generation = apiTokens.generation;
+    $("api-list").innerHTML = '<span class="skel line"></span>';
+    try {
+      const { data } = await call("dev/api-tokens", { ref }, true);
+      if (generation !== apiTokens.generation) return;
+      apiTokens.items = data.tokens;
+      drawScopes(data.available_scopes);
+      drawApiTokens();
+      $("api-new").disabled = false;
+    } catch (err) {
+      if (generation !== apiTokens.generation || await expiredOut(err)) return;
+      $("api-msg").textContent = "API tokens are unavailable. Check the Suite API deployment and Manage API keys permission.";
+      $("api-list").innerHTML = '<button type="button" class="link" data-api-retry>Try again</button>';
+    }
+  }
+  function apiForm(open) {
+    $("api-form").classList.toggle("hidden", !open);
+    $("api-new").classList.toggle("hidden", open);
+    $("api-msg").textContent = "";
+    if (open) {
+      clearApiSecret();
+      $("api-form").reset();
+      $("api-name").value = "Intranet";
+      usePreset();
+      $("api-name").select();
+    }
+  }
+  $("api-new").addEventListener("click", () => apiForm(true));
+  $("api-cancel").addEventListener("click", () => apiForm(false));
+  $("api-preset").addEventListener("click", usePreset);
+  $("api-done").addEventListener("click", clearApiSecret);
+  $("api-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("api-value").textContent);
+      $("api-copy").textContent = "Copied";
+    } catch (_) {
+      $("api-msg").textContent = "Select the token and copy it manually.";
+    }
+  });
+  $("api-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    if ($("api-create").disabled) return;
+    const generation = apiTokens.generation;
+    const name = $("api-name").value.trim(), days = $("api-days").valueAsNumber;
+    const scopes = new FormData(e.currentTarget).getAll("scope");
+    if (!name || !scopes.length) {
+      $("api-msg").textContent = "Enter a name and select at least one permission.";
+      return;
+    }
+    $("api-create").disabled = $("api-cancel").disabled = true;
+    try {
+      const { data } = await call("dev/api-token-create", { ref, name, days, scopes }, true);
+      if (generation !== apiTokens.generation) return;
+      apiForm(false);
+      $("api-value").textContent = data.token;
+      $("api-made").classList.remove("hidden");
+      apiTokens.shown = data.item.id;
+      apiTokens.items.unshift(data.item);
+      drawApiTokens();
+    } catch (err) {
+      if (generation === apiTokens.generation && !(await expiredOut(err))) $("api-msg").textContent = err.message;
+    } finally {
+      $("api-create").disabled = $("api-cancel").disabled = false;
+    }
+  });
+  $("api-list").addEventListener("click", async e => {
+    const button = e.target.closest("button");
+    if (!button) return;
+    if (button.hasAttribute("data-api-retry")) return loadApiTokens();
+    const id = button.dataset.apiRevoke;
+    if (!id) return drawApiTokens(button.dataset.apiAsk);
+    const generation = apiTokens.generation;
+    button.disabled = true;
+    try {
+      await call("dev/api-token-revoke", { ref, id }, true);
+      if (generation !== apiTokens.generation) return;
+      if (id === apiTokens.shown) clearApiSecret();
+      apiTokens.items = apiTokens.items.filter(t => t.id !== id);
+      $("api-msg").textContent = "";
+      drawApiTokens();
+    } catch (err) {
+      if (generation !== apiTokens.generation || await expiredOut(err)) return;
+      $("api-msg").textContent = err.message;
+      drawApiTokens();
     }
   });
   function showFirm() { $("main-owner").classList.add("hidden"); $("nav-owner").classList.add("hidden"); $("main-firm").classList.remove("hidden"); $("nav-firm").classList.remove("hidden"); }

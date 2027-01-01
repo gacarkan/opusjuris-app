@@ -5,6 +5,23 @@ seats, and to manage billing (a card or bank account, invoices). One static
 page, no build, published to GitHub Pages from `main` at app.opusjuris.com.
 The Sign in link on www.opusjuris.com points here.
 
+## Developer → API tokens
+
+Sign in with the firm administrator account and **Manage API keys** permission.
+Choose **New API token**, give the integration a name, select its expiry (1–365
+days) and check the permissions it needs. The Intranet preset reads cases,
+timesheets and expenses. Copy the secret once and save it in the intranet’s
+**Settings → Opus Juris** alongside the API base URL shown here. The list shows
+only the hint, expiry and permissions. Revoke the token here to stop access.
+
+The Suite backend provides `/api/dev/api-tokens`, `/api/dev/api-token-create`
+and `/api/dev/api-token-revoke` and requires the firm and portal migrations.
+The existing MCP credentials and tools have their own endpoints.
+Run `node --test test/developer/api-tokens.test.js` with Playwright and Chromium
+or set `CHROME_PATH` to the installed Chrome executable. These tests run offline.
+
+## Files
+
 - `index.html`, `app.js`: the page. Opus Juris staff (the staff code and an owner's email)
   see the company screen instead: Firms, Invoices and Health (one page of
   lights, green, red or grey, from the back end's `POST /api/admin/health`; a

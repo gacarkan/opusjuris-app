@@ -220,6 +220,26 @@
   .tok-list { overflow-x: auto; } .tok-list th, .tok-list td { white-space: nowrap; }
   .tok-list td.act { text-align: right; padding-right: 0; white-space: nowrap; } .tok-list td.act .link + .link { margin-left: 14px; }
   .tok-list .link.danger { color: var(--bad); } .tok-list .skel.line { margin: 10px 0; }
+  #api-card .head { flex-wrap: wrap; }
+  #api-card .head > div { flex: 1 1 260px; }
+  #api-base { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; }
+  #api-url { overflow-wrap: anywhere; }
+  #api-form { padding: 16px; background: var(--tint); border-radius: 8px; margin-bottom: 14px; }
+  #api-form .fields { grid-template-columns: minmax(0, 1fr) minmax(110px, 28%); }
+  .api-presets, .api-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; }
+  .api-presets { justify-content: space-between; font-size: .88rem; }
+  #api-scopes { display: grid; grid-template-columns: 1fr auto auto; align-items: center; font-size: .86rem; gap: 9px 22px; margin-top: 8px; }
+  #api-scopes label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  #api-scopes input { margin: 0; width: 16px; height: 16px; accent-color: var(--blue); }
+  #api-msg { color: var(--bad); font-size: .88rem; margin: 10px 0; }
+  #api-msg:empty { display: none; }
+  #api-list td:first-child, #api-list td.api-grants { white-space: normal; overflow-wrap: anywhere; min-width: 120px; }
+  #api-copy { font-size: .84rem; }
+  @media (max-width: 520px) {
+    #api-form .fields { grid-template-columns: minmax(0, 1fr); }
+    #api-scopes { gap: 12px 10px; }
+    #api-form { padding: 12px; }
+  }
   pre.snip { margin: 0; padding: 12px 14px; border-top: 1px solid var(--line); overflow-x: auto; white-space: pre; }
   .tool-list td:first-child { white-space: nowrap; width: 1%; padding-right: 18px; } .tool-list tr:first-child td { border-top: 0; padding-top: 0; }
   .wire-foot { padding: 10px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
@@ -394,7 +414,7 @@
         </div>
       </section>
       <section id="tab-developer" class="hidden">
-        <div class="page-head"><div><h1>Developer</h1><div class="sub">Connect an MCP client to your firm’s cases.</div></div></div>
+        <div class="page-head"><div><h1>Developer</h1><div class="sub">Connect MCP clients and manage API access for your firm.</div></div></div>
         <section class="card">
           <div class="head"><div><h2>Connect</h2><div class="sub">Add the server to an MCP client. Each person signs in with their own Opus Juris account and sees their own cases.</div></div></div>
           <div class="wire-box" id="mcp-connect"></div>
@@ -408,6 +428,34 @@
             <button type="button" class="link" id="tok-done">Done</button>
           </div>
           <div class="tok-list" id="tok-list"></div>
+        </section>
+        <section class="card" id="api-card">
+          <div class="head">
+            <div><h2>API tokens</h2><div class="sub">For your intranet and other integrations. Access is limited by your permissions and the scopes you select.</div></div>
+            <button class="btn sm" type="button" id="api-new" disabled>New API token</button>
+          </div>
+          <div id="api-base"><span class="sub">API base URL</span><code id="api-url"></code><button type="button" class="copy" id="api-copy-url" aria-label="Copy API base URL">Copy</button></div>
+          <form class="hidden" id="api-form">
+            <div class="fields">
+              <label>Token name<input id="api-name" autocomplete="off" required maxlength="60" placeholder="Intranet"></label>
+              <label>Expires in days<input id="api-days" type="number" min="1" max="365" value="90" required></label>
+            </div>
+            <div class="api-presets"><strong>Permissions</strong><button type="button" id="api-preset" class="link">Intranet preset</button></div>
+            <div class="sub">The Intranet preset reads cases, timesheets and expenses.</div>
+            <div id="api-scopes" role="group" aria-label="API permissions"></div>
+            <div class="api-actions">
+              <button class="btn sm" id="api-create" type="submit">Create API token</button>
+              <button class="link" type="button" id="api-cancel">Cancel</button>
+            </div>
+          </form>
+          <div id="api-msg" role="alert"></div>
+          <div class="tok-made hidden" id="api-made" role="status">
+            <b>Copy your API token now</b>
+            <span class="sub">You’ll only see it once. For the intranet, paste it into Settings → Opus Juris.</span>
+            <div class="tok-secret"><code id="api-value"></code><button type="button" class="btn sm" id="api-copy">Copy</button></div>
+            <button type="button" class="link" id="api-done">Done</button>
+          </div>
+          <div class="tok-list" id="api-list"></div>
         </section>
         <section class="card">
           <div class="head"><h2>Tools</h2></div>
@@ -506,6 +554,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script src="config.js?v=3"></script>
-  <script src="app.js?v=45"></script>
+  <script src="app.js?v=46"></script>
 </body>
 </html>

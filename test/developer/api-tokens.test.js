@@ -1,0 +1,147 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const root = path.resolve(__dirname, "../..");
+const origin = "https://portal.example.test";
+const secret = "oj_api_" + "a".repeat(43);
+const id = "90bacba7-a358-4876-9041-3397f858f7d5";
+const preset = ["cases:read", "expenses:read", "time:read"];
+const scopes = ["cases", "tasks", "time", "expenses", "shipping"]
+  .flatMap(k => [k + ":read", k + ":write"]);
+
+let browser;
+test.before(async () => {
+  browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || (process.platform === "win32"
+      ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : undefined)
+  });
+});
+test.after(async () => browser?.close());
+
+async function portal(t, rejectCreate = false) {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.addInitScript(() => {
+    sessionStorage.setItem("oj-account-ref", "TEST");
+    window.BILLING_CONFIG = { apiBase: location.origin };
+    const getSession = async () => ({ data: { session: { access_token: "test-session" } } });
+    window.supabase = { createClient: () => ({ auth: { getSession } }) };
+  });
+  // Serve only the local page, local script and synthetic responses. Block third-party requests.
+  const requests = [];
+  let tokens = [];
+  await page.route("**/*", route => {
+    const req = route.request(), url = new URL(req.url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === "/") return route.fulfill({ path: path.join(root, "index.html") });
+    if (url.pathname === "/app.js") return route.fulfill({ path: path.join(root, "app.js") });
+    if (!url.pathname.startsWith("/api/")) return route.abort();
+    const body = req.postDataJSON();
+    requests.push({ path: url.pathname, method: req.method(), auth: req.headers().authorization, body });
+    const response = (json, status = 200) => route.fulfill({ status, json });
+    switch (url.pathname) {
+      case "/api/overview":
+        return response({ ok: true, account: { firm_name: "Test firm", admin_email: "admin@example.test" },
+          method: { type: "card", brand: "visa", last4: "0000" } });
+      case "/api/dev/tokens":
+        return response({ ok: true, tokens: [{ id: "mcp", name: "Existing MCP", hint: "…0011" }] });
+      case "/api/dev/api-tokens":
+        return response({ ok: true, data: { tokens, available_scopes: scopes } });
+      case "/api/dev/api-token-create": {
+        if (rejectCreate) return response({ ok: false, error: "Revoke an unused API token first." }, 409);
+        const item = { id, name: body.name, token_hint: secret.slice(-6), scopes: body.scopes,
+          created_at: "2026-12-31T00:00:00Z", expires_at: "2027-01-30T00:00:00Z" };
+        tokens = [item];
+        return response({ ok: true, data: { item, token: secret } });
+      }
+      case "/api/dev/api-token-revoke":
+        tokens = [];
+        return response({ ok: true, data: {} });
+      default:
+        return response({ ok: false, error: "Unexpected request" }, 404);
+    }
+  });
+  await page.goto(origin + "/#developer");
+  await page.locator("#tok-list").getByText("Existing MCP").waitFor();
+  await page.click("#api-new");
+  const calls = action => requests.filter(r => r.path === "/api/dev/" + action).map(r => r.body);
+  assert.deepEqual(calls("api-tokens"), [{ ref: "TEST" }]);
+  await page.fill("#api-name", "Intranet <b>demo</b>");
+  await page.fill("#api-days", "30");
+  return { page, requests, calls, errors };
+}
+
+test("Developer creates a read-only intranet token, clears the secret and revokes only that token", async t => {
+  const { page, requests, calls, errors } = await portal(t);
+  const checked = await page.locator('#api-form input[name="scope"]:checked').evaluateAll(els => els.map(el => el.value));
+  assert.deepEqual(checked.sort(), preset);
+  await page.click("#api-create");
+  await page.locator("#api-value").waitFor();
+  assert.equal(calls("api-token-create").length, 1);
+  const [body] = calls("api-token-create");
+  assert.deepEqual({ ...body, scopes: [...body.scopes].sort() },
+    { ref: "TEST", name: "Intranet <b>demo</b>", days: 30, scopes: preset });
+  assert.equal(await page.textContent("#api-value"), secret);
+  const list = await page.textContent("#api-list");
+  assert.ok(list.includes(body.name));
+  assert.ok(list.includes(secret.slice(-6)));
+  assert.ok(!list.includes(secret));
+  const storage = await page.evaluate(() => JSON.stringify([sessionStorage, localStorage, location.href]));
+  assert.ok(!storage.includes(secret));
+  await page.click("#api-done");
+  assert.ok(!(await page.content()).includes(secret));
+  await page.click("#api-list [data-api-ask]");
+  assert.deepEqual(calls("api-token-revoke"), []);
+  await page.click("#api-list [data-api-revoke]");
+  await page.locator("#api-list").getByText(body.name).waitFor({ state: "detached" });
+  assert.deepEqual(calls("api-token-revoke"), [{ ref: "TEST", id }]);
+  assert.ok(!(await page.textContent("#api-list")).includes(body.name));
+  assert.match(await page.textContent("#tok-list"), /Existing MCP/);
+  assert.deepEqual(calls("token-create"), []);
+  assert.deepEqual(calls("token-revoke"), []);
+  assert.ok(requests.every(r => r.method === "POST" && r.auth === "Bearer test-session"));
+  assert.ok(!JSON.stringify(requests).includes(secret));
+  assert.deepEqual(errors, []);
+});
+
+test("Developer reports a rejected API token without showing a secret or disturbing MCP", async t => {
+  const { page, calls, errors } = await portal(t, true);
+  await page.click("#api-create");
+  await page.locator("#api-msg").filter({ hasText: "Revoke an unused API token first" }).waitFor();
+  assert.equal(calls("api-token-create").length, 1);
+  assert.equal(await page.textContent("#api-value"), "");
+  assert.equal(await page.isDisabled("#api-create"), false);
+  assert.match(await page.textContent("#tok-list"), /Existing MCP/);
+  assert.deepEqual(errors, []);
+});
+
+test("Developer requires a scope, honors a custom selection and clears the token when leaving", async t => {
+  const { page, calls, errors } = await portal(t);
+  const boxes = page.locator('#api-form input[name="scope"]');
+  for (const box of await boxes.all()) {
+    if (await box.isChecked()) await box.uncheck();
+  }
+  if (await page.isEnabled("#api-create")) {
+    await page.click("#api-create");
+    await page.locator("#api-msg").filter({ hasText: /\S/ }).waitFor();
+  }
+  assert.deepEqual(calls("api-token-create"), []);
+  assert.equal(await page.textContent("#api-value"), "");
+  await page.check('#api-form input[name="scope"][value="tasks:read"]');
+  await page.click("#api-create");
+  await page.locator("#api-value").waitFor();
+  assert.deepEqual(calls("api-token-create").map(body => body.scopes), [["tasks:read"]]);
+  assert.equal(await page.textContent("#api-value"), secret);
+  await page.click('#nav-firm [data-tab="billing"]');
+  assert.ok(!(await page.content()).includes(secret));
+  await page.click('#nav-firm [data-tab="developer"]');
+  assert.equal(await page.textContent("#api-value"), "");
+  assert.deepEqual(errors, []);
+});
