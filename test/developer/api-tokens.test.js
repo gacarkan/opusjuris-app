@@ -96,6 +96,9 @@ async function portal(t, { rejectCreate = false, legacy = false, editable = !leg
 
 test("Developer creates a read-only intranet token, clears the secret and revokes only that token", async t => {
   const { page, requests, calls, errors } = await portal(t);
+  const tools = await page.locator(".tool-list tr td:first-child code").allTextContents();
+  assert.ok(tools.length > 0);
+  assert.deepEqual(tools, [...tools].sort());
   const checked = await page.locator('#api-form input[name="scope"]:checked').evaluateAll(els => els.map(el => el.value));
   assert.match(await page.locator('#api-form').innerText(), /Only a Timesheet admin can read billing overrides/);
   assert.deepEqual(checked.sort(), preset);
@@ -278,9 +281,17 @@ test("editing the selected token preserves its secret, name, expiry and other to
   assert.deepEqual(errors, []);
 });
 
-test("old servers omit Edit permissions, and unsupported scopes cannot be lost", async t => {
+test("old servers show permissions read-only, and unsupported scopes cannot be lost", async t => {
   const old = await portal(t, { initial: [active], editable: false });
-  assert.equal(await old.page.locator("[data-api-edit]").count(), 0);
+  await old.page.click(edit);
+  assert.deepEqual(await checked(old.page), [...active.scopes].sort());
+  assert.ok(await old.page.isDisabled("#api-create"));
+  assert.equal(await old.page.locator("#api-scopes input:enabled").count(), 0);
+  await old.page.locator("#api-form").evaluate(form => form.requestSubmit());
+  await old.page.click("#api-cancel");
+  await old.page.click("#api-new");
+  assert.ok(await old.page.isEnabled("#api-create"));
+  await old.page.click("#api-cancel");
   assert.equal(await old.page.isVisible("#api-edit-unavailable"), true);
   assert.match(await old.page.innerText("#api-edit-unavailable"), /API server update/);
   assert.equal(await old.page.isVisible("[data-api-ask]"), true);

@@ -203,7 +203,7 @@
     render(j);
     // A direct link to Developer starts the token list and overview in
     // parallel. Update issuer-only actions if the list arrived first.
-    if (previousAdmin !== j.account.admin_email && apiTokens.open && apiTokens.allowEdit && apiTokens.items.length) {
+    if (previousAdmin !== j.account.admin_email && apiTokens.open && apiTokens.items.length) {
       drawApiTokens();
       apiBusy(apiTokens.busy);
     }
@@ -658,10 +658,9 @@
   });
   function canEditApiToken(token) {
     const email = current?.account?.admin_email?.trim().toLowerCase();
-    return apiTokens.allowEdit && !!email && token.created_by === email;
+    return !!email && token.created_by?.trim().toLowerCase() === email;
   }
   function editApiButton(token) {
-    if (!apiTokens.allowEdit) return "";
     if (!canEditApiToken(token)) return '<span class="sub issuer-note">Only the creator can edit</span>';
     return '<button type="button" class="link" data-api-edit="' + esc(token.id) + '">Edit permissions</button>';
   }
@@ -747,6 +746,11 @@
     $("api-details").disabled = !!token;
     $("api-edit").classList.toggle("hidden", !token);
     $("api-edit-title").textContent = token ? "Edit permissions for " + token.name + " (…" + token.token_hint + ")" : "";
+    const preview = !!token && !apiTokens.allowEdit;
+    $("api-create").disabled = preview;
+    $("api-preset").hidden = preview;
+    $("api-scopes").querySelectorAll("input").forEach(box => box.disabled = preview);
+    $("api-cancel").textContent = preview ? "Close" : "Cancel";
     $("api-create").textContent = token ? "Save permissions" : "Create API token";
     $("api-msg").textContent = "";
     $("api-status").textContent = "";
@@ -781,6 +785,7 @@
     if (!apiTokens.open || apiTokens.busy || $("api-form").classList.contains("hidden")) return;
     const generation = apiTokens.generation;
     const editing = apiTokens.editing;
+    if (editing && (!apiTokens.allowEdit || !canEditApiToken(editing))) return;
     const name = $("api-name").value.trim();
     if (!editing && $("api-never").checked && !apiTokens.allowNever) {
       $("api-msg").textContent = "Refresh the page to check which expiration options are available.";
@@ -828,7 +833,7 @@
     const button = e.target.closest("button");
     if (!button || apiTokens.busy || !$("api-form").classList.contains("hidden")) return;
     if (button.hasAttribute("data-api-retry")) return loadApiTokens();
-    if (button.dataset.apiEdit && apiTokens.allowEdit) {
+    if (button.dataset.apiEdit) {
       const token = apiTokens.items.find(t => t.id === button.dataset.apiEdit);
       if (!token || !canEditApiToken(token)) return;
       const available = Array.from($("api-scopes").querySelectorAll("[name=scope]"), box => box.value);

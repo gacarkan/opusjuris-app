@@ -447,7 +447,7 @@
             <button class="btn sm" type="button" id="api-new" disabled>New API token</button>
           </div>
           <div id="api-base"><span class="sub">API base URL</span><code id="api-url"></code><button type="button" class="copy" id="api-copy-url" aria-label="Copy API base URL">Copy</button></div>
-          <div id="api-edit-unavailable" class="sub hidden">Editing permissions on existing tokens requires an API server update.</div>
+          <div id="api-edit-unavailable" class="sub hidden">You can review token permissions here. Saving changes requires an API server update. Refresh this page after the update.</div>
           <form class="hidden" id="api-form">
             <fieldset id="api-controls">
               <fieldset id="api-details">
@@ -485,41 +485,41 @@
         <section class="card">
           <div class="head"><h2>Tools</h2></div>
           <table class="tool-list"><tbody>
-            <tr><td><code>list_cases</code></td><td>Lists your cases, or finds one by case number or client name. A single match comes back with its details.</td></tr>
-            <tr><td><code>get_case</code></td><td>Returns one case’s details by case number: parties, court, docket number, judge and opposing counsel.</td></tr>
-            <tr><td><code>validate_citations</code></td><td>Checks the cases, statutes and court rules cited in a text against the library. Returns a table with a result and links for each.</td></tr>
-            <tr><td><code>ask_research</code></td><td>Puts a question of law to your firm’s research assistants. Returns the answer and a table of the authorities it cites, with links. A follow-up in the same conversation remembers the questions before it. Counts against your usage; name a case and the cost is recorded under that case.</td></tr>
-            <tr><td><code>search_authorities</code></td><td>Finds statutes, court rules and regulations by number or by words: the U.S. Code, federal rules and local rules, and the states.</td></tr>
-            <tr><td><code>read_authority</code></td><td>Returns the text of a statute, court rule or regulation by its citation, with the subsection asked for shown first. Each read uses 0.001 of your tokens, once a day for the same one, under a case when one is named; searching is free.</td></tr>
-            <tr><td><code>search_opinions</code></td><td>Finds court decisions by citation or case name, narrowed by jurisdiction, court level, circuit or court. Short summaries on request; summaries count against your usage, under a case when one is named.</td></tr>
-            <tr><td><code>read_opinion</code></td><td>Returns the text of a court decision with its page marks, so a pin cite can be read off the text. Each read uses 0.001 of your tokens, once a day for the same decision, under a case when one is named.</td></tr>
-            <tr><td><code>check_quotations</code></td><td>Checks each quotation in a text against the decision it cites: confirmed, found at another page, worded differently, or not found.</td></tr>
-            <tr><td><code>table_of_authorities</code></td><td>Lists the cases, statutes and court rules a text cites, one entry each, with page numbers when the text has page breaks.</td></tr>
-            <tr><td><code>list_case_notes</code></td><td>Lists the notes on a case’s saved drafts and files, with who wrote each and when.</td></tr>
             <tr><td><code>add_case_note</code></td><td>Adds a note to a saved draft of a case, under the name of the person signed in. A token cannot add a note.</td></tr>
-            <tr><td><code>list_case_files</code></td><td>Lists the files and folders in a case’s folder, one folder at a time.</td></tr>
-            <tr><td><code>read_case_file</code></td><td>Reads a case file’s text: PDF, Word, text, email or a Google document, in parts.</td></tr>
-            <tr><td><code>download_case_file</code></td><td>Gives a link that downloads a case file as it is. The link works for 15 minutes.</td></tr>
-            <tr><td><code>get_usage</code></td><td>Shows your firm’s tokens: bought, used and left. Tokens made by an administrator only.</td></tr>
-            <tr><td><code>list_snippets</code></td><td>Lists your firm’s snippets with their latest version, who saved it and whether it is approved.</td></tr>
-            <tr><td><code>read_snippet</code></td><td>Returns a snippet’s text, its latest version or one asked for.</td></tr>
-            <tr><td><code>save_snippet</code></td><td>Saves a snippet as a new version, or a new snippet, under the name of the person signed in. A token cannot save one.</td></tr>
-            <tr><td><code>remove_snippet</code></td><td>Removes a snippet from the lists, or brings it back. Its versions are kept.</td></tr>
-            <tr><td><code>list_filings</code></td><td>Lists the filings saved in Precision Draft, for one case or all.</td></tr>
-            <tr><td><code>read_filing</code></td><td>Returns the text of a saved filing’s documents, the memorandum first, in parts.</td></tr>
-            <tr><td><code>list_draft_comments</code></td><td>Lists the comments on a saved filing, by document, with the replies under each.</td></tr>
             <tr><td><code>add_draft_comment</code></td><td>Adds a comment on a passage of a saved filing, or a reply, under the name of the person signed in. A token cannot comment.</td></tr>
             <tr><td><code>analyze_filing</code></td><td>Reviews a saved filing’s document, the memorandum by default, as Analysis does in the app, with suggested edits. Counts against your usage, under the case.</td></tr>
-            <tr><td><code>list_smart_drafts</code></td><td>Lists the Smart Drafts, for one case or all.</td></tr>
-            <tr><td><code>read_smart_draft</code></td><td>Returns a Smart Draft: its papers, review, authorities and the analyses kept with it.</td></tr>
             <tr><td><code>analyze_smart_draft</code></td><td>Reviews one paper of a Smart Draft and keeps the analysis with the draft. Counts against your usage, under the case.</td></tr>
-            <tr><td><code>read_trial_toolkit</code></td><td>Returns a case’s Trial Toolkit: exhibits, parties, motions, calendar and daily logs.</td></tr>
-            <tr><td><code>save_trial_exhibit</code></td><td>Adds an exhibit to the tracker or changes one: marking, ruling, witness, and a PDF from the case folder.</td></tr>
-            <tr><td><code>list_case_motions</code></td><td>Lists a case’s motions as Case Explorer marks them, and a motion’s documents.</td></tr>
-            <tr><td><code>whats_new_in_case</code></td><td>Lists the files and notes added to a case since a date.</td></tr>
-            <tr><td><code>local_rules</code></td><td>Lists a federal court’s local rules, or the ones that match, and reads one. Listing is free; reading a rule uses 0.001 of your tokens.</td></tr>
-            <tr><td><code>word_count_check</code></td><td>Counts the words of a case file, with and without the caption and signatures for a Word document.</td></tr>
+            <tr><td><code>ask_research</code></td><td>Puts a question of law to your firm’s research assistants. Returns the answer and a table of the authorities it cites, with links. A follow-up in the same conversation remembers the questions before it. Counts against your usage; name a case and the cost is recorded under that case.</td></tr>
             <tr><td><code>check_brief_quotations</code></td><td>Checks each quotation in a brief in the case folder against the decision it cites.</td></tr>
+            <tr><td><code>check_quotations</code></td><td>Checks each quotation in a text against the decision it cites: confirmed, found at another page, worded differently, or not found.</td></tr>
+            <tr><td><code>download_case_file</code></td><td>Gives a link that downloads a case file as it is. The link works for 15 minutes.</td></tr>
+            <tr><td><code>get_case</code></td><td>Returns one case’s details by case number: parties, court, docket number, judge and opposing counsel.</td></tr>
+            <tr><td><code>get_usage</code></td><td>Shows your firm’s tokens: bought, used and left. Tokens made by an administrator only.</td></tr>
+            <tr><td><code>list_case_files</code></td><td>Lists the files and folders in a case’s folder, one folder at a time.</td></tr>
+            <tr><td><code>list_case_motions</code></td><td>Lists a case’s motions as Case Explorer marks them, and a motion’s documents.</td></tr>
+            <tr><td><code>list_case_notes</code></td><td>Lists the notes on a case’s saved drafts and files, with who wrote each and when.</td></tr>
+            <tr><td><code>list_cases</code></td><td>Lists your cases, or finds one by case number or client name. A single match comes back with its details.</td></tr>
+            <tr><td><code>list_draft_comments</code></td><td>Lists the comments on a saved filing, by document, with the replies under each.</td></tr>
+            <tr><td><code>list_filings</code></td><td>Lists the filings saved in Precision Draft, for one case or all.</td></tr>
+            <tr><td><code>list_smart_drafts</code></td><td>Lists the Smart Drafts, for one case or all.</td></tr>
+            <tr><td><code>list_snippets</code></td><td>Lists your firm’s snippets with their latest version, who saved it and whether it is approved.</td></tr>
+            <tr><td><code>local_rules</code></td><td>Lists a federal court’s local rules, or the ones that match, and reads one. Listing is free; reading a rule uses 0.001 of your tokens.</td></tr>
+            <tr><td><code>read_authority</code></td><td>Returns the text of a statute, court rule or regulation by its citation, with the subsection asked for shown first. Each read uses 0.001 of your tokens, once a day for the same one, under a case when one is named; searching is free.</td></tr>
+            <tr><td><code>read_case_file</code></td><td>Reads a case file’s text: PDF, Word, text, email or a Google document, in parts.</td></tr>
+            <tr><td><code>read_filing</code></td><td>Returns the text of a saved filing’s documents, the memorandum first, in parts.</td></tr>
+            <tr><td><code>read_opinion</code></td><td>Returns the text of a court decision with its page marks, so a pin cite can be read off the text. Each read uses 0.001 of your tokens, once a day for the same decision, under a case when one is named.</td></tr>
+            <tr><td><code>read_smart_draft</code></td><td>Returns a Smart Draft: its papers, review, authorities and the analyses kept with it.</td></tr>
+            <tr><td><code>read_snippet</code></td><td>Returns a snippet’s text, its latest version or one asked for.</td></tr>
+            <tr><td><code>read_trial_toolkit</code></td><td>Returns a case’s Trial Toolkit: exhibits, parties, motions, calendar and daily logs.</td></tr>
+            <tr><td><code>remove_snippet</code></td><td>Removes a snippet from the lists, or brings it back. Its versions are kept.</td></tr>
+            <tr><td><code>save_snippet</code></td><td>Saves a snippet as a new version, or a new snippet, under the name of the person signed in. A token cannot save one.</td></tr>
+            <tr><td><code>save_trial_exhibit</code></td><td>Adds an exhibit to the tracker or changes one: marking, ruling, witness, and a PDF from the case folder.</td></tr>
+            <tr><td><code>search_authorities</code></td><td>Finds statutes, court rules and regulations by number or by words: the U.S. Code, federal rules and local rules, and the states.</td></tr>
+            <tr><td><code>search_opinions</code></td><td>Finds court decisions by citation or case name, narrowed by jurisdiction, court level, circuit or court. Short summaries on request; summaries count against your usage, under a case when one is named.</td></tr>
+            <tr><td><code>table_of_authorities</code></td><td>Lists the cases, statutes and court rules a text cites, one entry each, with page numbers when the text has page breaks.</td></tr>
+            <tr><td><code>validate_citations</code></td><td>Checks the cases, statutes and court rules cited in a text against the library. Returns a table with a result and links for each.</td></tr>
+            <tr><td><code>whats_new_in_case</code></td><td>Lists the files and notes added to a case since a date.</td></tr>
+            <tr><td><code>word_count_check</code></td><td>Counts the words of a case file, with and without the caption and signatures for a Word document.</td></tr>
           </tbody></table>
         </section>
       </section>
@@ -579,6 +579,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script src="config.js?v=3"></script>
-  <script src="app.js?v=49"></script>
+  <script src="app.js?v=50"></script>
 </body>
 </html>
