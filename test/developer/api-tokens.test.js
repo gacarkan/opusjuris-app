@@ -22,7 +22,7 @@ test.before(async () => {
 });
 test.after(async () => browser?.close());
 
-async function portal(t, rejectCreate = false) {
+async function portal(t, { rejectCreate = false, legacy = false } = {}) {
   const page = await browser.newPage();
   t.after(() => page.close());
   page.setDefaultTimeout(5000);
@@ -52,9 +52,13 @@ async function portal(t, rejectCreate = false) {
           method: { type: "card", brand: "visa", last4: "0000" } });
       case "/api/dev/tokens":
         return response({ ok: true, tokens: [{ id: "mcp", name: "Existing MCP", hint: "…0011" }] });
-      case "/api/dev/api-tokens":
-        return response({ ok: true, data: { tokens, available_scopes: scopes } });
+      case "/api/dev/api-tokens": {
+        const data = { tokens, available_scopes: scopes };
+        if (!legacy) data.supports_never_expires = true;
+        return response({ ok: true, data });
+      }
       case "/api/dev/api-token-create": {
+        if (legacy && "never_expires" in body) return response({ ok: false, error: "Invalid API token parameters." }, 400);
         if (rejectCreate) return response({ ok: false, error: "Revoke an unused API token first." }, 409);
         const item = { id, name: body.name, token_hint: secret.slice(-6), scopes: body.scopes,
           created_at: "2026-12-31T00:00:00Z", expires_at: body.never_expires ? null : "2027-01-30T00:00:00Z" };
@@ -81,6 +85,8 @@ test("Developer creates a read-only intranet token, clears the secret and revoke
   const { page, requests, calls, errors } = await portal(t);
   const checked = await page.locator('#api-form input[name="scope"]:checked').evaluateAll(els => els.map(el => el.value));
   assert.deepEqual(checked.sort(), preset);
+  assert.equal(await page.isEnabled("#api-never"), true);
+  assert.equal(await page.isVisible("#api-expiry-required"), false);
   assert.equal(await page.isChecked("#api-never"), true);
   assert.equal(await page.isDisabled("#api-days"), true);
   assert.equal(await page.inputValue("#api-days"), "");
@@ -145,11 +151,32 @@ test("Developer can set an expiry in days and keep it when returning to the toke
   assert.deepEqual(errors, []);
 });
 
-test("Developer reports a rejected API token without showing a secret or disturbing MCP", async t => {
-  const { page, calls, errors } = await portal(t, true);
+test("Servers without an expiry capability use a visible 90-day default and receive only days", async t => {
+  const { page, calls, errors } = await portal(t, { legacy: true });
+  assert.equal(await page.isDisabled("#api-never"), true);
+  assert.equal(await page.isChecked("#api-never"), false);
+  assert.equal(await page.isEnabled("#api-days"), true);
+  assert.equal(await page.inputValue("#api-days"), "90");
+  assert.equal(await page.isVisible("#api-expiry-required"), true);
+  assert.match(await page.innerText("#api-expiry-required"), /requires an expiration date.*1–365 days.*90 days/);
+  await page.click("#api-preset");
+  assert.equal(await page.isChecked("#api-never"), false);
+  await page.click("#api-create");
+  await page.locator("#api-value").waitFor();
+  assert.equal(calls("api-token-create").length, 1);
+  const [body] = calls("api-token-create");
+  assert.deepEqual({ ...body, scopes: [...body.scopes].sort() },
+    { ref: "TEST", name: "Intranet <b>demo</b>", days: 90, scopes: preset });
+  assert.deepEqual(errors, []);
+});
+
+test("Developer reports a rejected API token without retrying or disturbing MCP", async t => {
+  const { page, calls, errors } = await portal(t, { rejectCreate: true });
   await page.click("#api-create");
   await page.locator("#api-msg").filter({ hasText: "Revoke an unused API token first" }).waitFor();
   assert.equal(calls("api-token-create").length, 1);
+  assert.equal(calls("api-token-create")[0].never_expires, true);
+  assert.equal(await page.isChecked("#api-never"), true);
   assert.equal(await page.textContent("#api-value"), "");
   assert.equal(await page.isDisabled("#api-create"), false);
   assert.match(await page.textContent("#tok-list"), /Existing MCP/);

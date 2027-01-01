@@ -621,7 +621,7 @@
     }
   });
   // The Suite API and MCP have separate credentials and response formats.
-  const apiTokens = { generation: 0, open: false, items: [], shown: "" };
+  const apiTokens = { generation: 0, open: false, items: [], shown: "", allowNever: false };
   const preset = ["cases:read", "time:read", "expenses:read"];
   $("api-url").textContent = $("api-copy-url").dataset.copy = API + "/api/v2";
   function clearApiSecret() {
@@ -634,6 +634,7 @@
     // Ignore in-flight responses after the user leaves this tab or signs out.
     apiTokens.generation++;
     apiTokens.open = false;
+    apiTokens.allowNever = false;
     apiTokens.items = [];
     clearApiSecret();
     $("api-list").replaceChildren();
@@ -671,12 +672,13 @@
   function syncApiExpiry() {
     const days = $("api-days");
     days.disabled = $("api-never").checked;
+    days.placeholder = days.disabled ? "Never" : "1–365";
     days.value = days.disabled ? "" : days.defaultValue;
   }
   $("api-never").addEventListener("change", syncApiExpiry);
   function usePreset() {
     $("api-form").querySelectorAll("[name=scope]").forEach(box => box.checked = preset.includes(box.value));
-    $("api-never").checked = true;
+    $("api-never").checked = apiTokens.allowNever;
     syncApiExpiry();
   }
   async function loadApiTokens() {
@@ -688,6 +690,10 @@
       const { data } = await call("dev/api-tokens", { ref }, true);
       if (generation !== apiTokens.generation) return;
       apiTokens.items = data.tokens;
+      // Older servers reject the never_expires parameter, even when it is false.
+      apiTokens.allowNever = data.supports_never_expires === true;
+      $("api-never").disabled = !apiTokens.allowNever;
+      $("api-expiry-required").classList.toggle("hidden", apiTokens.allowNever);
       drawScopes(data.available_scopes);
       drawApiTokens();
       $("api-new").disabled = false;
@@ -726,6 +732,10 @@
     if ($("api-create").disabled) return;
     const generation = apiTokens.generation;
     const name = $("api-name").value.trim();
+    if ($("api-never").checked && !apiTokens.allowNever) {
+      $("api-msg").textContent = "Refresh the page to check which expiration options are available.";
+      return;
+    }
     const expiry = $("api-never").checked ? { never_expires: true } : { days: $("api-days").valueAsNumber };
     const scopes = new FormData(e.currentTarget).getAll("scope");
     if (!name || !scopes.length) {
