@@ -1,9 +1,9 @@
-// The account and member portals share the same Windows release browser.
-// Product entitlements come from the signed-in account. The vendor feed checks
-// them again before handing out any short-lived private-repository link.
+// Both portals ask the accounts API for authorized releases from the shared
+// drive. Only an opaque revision is sent back. No Drive IDs, URLs or keys
+// are stored in the page or used as a link.
 (() => {
   "use strict";
-  const repo = "gacarkan/opus-juris-releases";
+  const API = String(window.BILLING_CONFIG?.apiBase || "").replace(/\/+$/, "").replace(/\/api$/, "") + "/api/";
   const products = {
     desktop: ["Opus Juris Desktop", "The full suite for litigation work."],
     mini: ["Opus Juris Mini", "Cases, documents and chat in one window."],
@@ -11,8 +11,6 @@
   };
   const channels = [["alpha", "Alpha", "Signed"], ["beta", "Beta", "Unsigned"]];
   const installer = /^(?:(?:Acarkan-Law-)?Opus-?Juris(?:-?(Mini|Word|Desktop))?)-Setup-(\d+\.\d+\.\d+(?:[.+-][a-z0-9.-]+)?)\.exe$/i;
-  const cdns = ["release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com"];
-  const rootURL = String(window.BILLING_CONFIG?.supabaseUrl || "").replace(/\/+$/, "");
   const releaseDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   let mount, controller;
   const el = (tag, css, content) => {
@@ -30,66 +28,65 @@
     const match = typeof name === "string" && installer.exec(name);
     return match && { product: (match[1] || "desktop").toLowerCase(), version: match[2] };
   }
-  function trusted(file, allowed, publicRepo) {
-    try {
-      const info = fileInfo(file.name), u = new URL(file.url);
-      if (!info || !allowed.includes(info.product) || info.product !== file.product || info.version !== file.version ||
-          !["alpha", "beta"].includes(file.channel) || !Number.isFinite(Date.parse(file.published)) ||
-          u.protocol !== "https:" || u.username || u.password || u.port) return false;
-      if (!publicRepo) return cdns.includes(u.hostname);
-      const prefix = "/" + repo + "/releases/download/";
-      const path = u.pathname.slice(prefix.length).split("/");
-      return u.hostname === "github.com" && !u.search && !u.hash && u.pathname.startsWith(prefix) &&
-        path.length === 2 && /^[\w.+-]+$/.test(path[0]) && decodeURIComponent(path[1]) === file.name;
-    } catch { return false; }
+  function trusted(file, allowed) {
+    const info = fileInfo(file?.name);
+    return info && allowed.includes(info.product) && info.product === file.product && info.version === file.version &&
+      ["alpha", "beta"].includes(file.channel) && typeof file.published === "string" &&
+      Number.isFinite(Date.parse(file.published)) && Number.isSafeInteger(file.size) && file.size > 0 &&
+      typeof file.revision === "string" && /^[a-f0-9]{64}$/i.test(file.revision) && !("url" in file);
   }
-  // The public release archive is a fallback during a feed outage. Only
-  // publish explicitly labeled assets here. No inference from prerelease,
-  // latest.yml, the version, or an absent signature label.
-  async function publicArchive(signal, allowed) {
-    const files = [];
-    for (let page = 1; page <= 5; page++) {
-      const res = await fetch("https://api.github.com/repos/" + repo + "/releases?per_page=100&page=" + page,
-        { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal });
-      if (!res.ok) throw new Error("Could not reach the release archive. Please refresh.");
-      const list = await res.json();
-      if (!Array.isArray(list)) throw new Error("Could not read the release archive. Please refresh.");
-      for (const r of list) {
-        if (r.draft !== false || !r.published_at) continue;
-        for (const a of r.assets || []) {
-          const info = fileInfo(a.name);
-          if (!info || a.state !== "uploaded" || !allowed.includes(info.product)) continue;
-          const label = [a.label || "", a.name].join(" ");
-          const signed = /\bsigned\b/i.test(label), unsigned = /\bunsigned\b/i.test(label);
-          if (signed === unsigned) continue;
-          const file = { ...info, channel: signed ? "alpha" : "beta", url: a.browser_download_url,
-            size: a.size, name: a.name, published: r.published_at };
-          if (trusted(file, allowed, true)) files.push(file);
-        }
-      }
-      if (list.length < 100 || new Set(files.map(f => f.product + f.channel)).size === allowed.length * 2) break;
-    }
-    return { files, archive: true };
-  }
-  async function read(sb, account, ref, signal, allowed) {
+  async function post(sb, route, body, signal) {
     const { data } = await sb.auth.getSession();
     const token = data?.session?.access_token;
     if (!token) throw new Error("Sign in again to download.");
     let response;
     try {
-      response = await fetch(rootURL + "/functions/v1/update/portal-installers", {
+      response = await fetch(API + route, {
         method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ account, ref }), credentials: "omit", referrerPolicy: "no-referrer",
+        body: JSON.stringify(body), credentials: "omit", referrerPolicy: "no-referrer",
         cache: "no-store", redirect: "error", signal
       });
-    } catch (error) { if (signal.aborted) throw error; }
-    if (response?.status === 403 || response?.status === 401) throw new Error("Download access could not be verified. Sign in again.");
-    if (!response?.ok) return publicArchive(signal, allowed);
-    const json = await response.json();
-    if (!json.ok || !Array.isArray(json.files)) throw new Error("Could not read installer information. Please refresh.");
-    return { files: json.files.filter(file => trusted(file, allowed, false)), partial: !!json.partial };
+    } catch { throw new Error("Could not reach the release service. Please refresh."); }
+    if (response.status === 401 || response.status === 403)
+      throw new Error("Download access could not be verified. Sign in again.");
+    if (response.status === 409) throw Object.assign(new Error("That release changed. Please refresh."), { stale: true });
+    if (response.status !== 200) throw new Error("Releases are temporarily unavailable. Please refresh.");
+    return response;
   }
-  function card(key, files, archive) {
+  async function read(sb, context, signal, allowed) {
+    const response = await post(sb, "portal-installers", context, signal);
+    const json = await response.json().catch(() => null);
+    if (json?.ok !== true || !Array.isArray(json.files)) throw new Error("Could not read installer information. Please refresh.");
+    const files = json.files.filter(file => trusted(file, allowed));
+    return { files, partial: !!json.partial || files.length !== json.files.length };
+  }
+  async function download(sb, context, file, signal) {
+    const { product, channel, revision } = file;
+    const response = await post(sb, "download-installer", { ...context, product, channel, revision }, signal);
+    const invalid = "The file did not match this release. Refresh and try again.";
+    if (response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/octet-stream" ||
+        Number(response.headers.get("content-length")) !== file.size) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error(invalid);
+    }
+    // Let the browser spool large installers. Never navigate to a server-
+    // supplied URL, or let a response header choose the local filename.
+    const blob = await response.blob().catch(() => null);
+    if (signal.aborted) return;
+    if (!blob || blob.size !== file.size || await blob.slice(0, 2).text() !== "MZ") throw new Error(invalid);
+    if (signal.aborted) return;
+    const objectURL = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectURL;
+    link.download = file.name;
+    document.body.append(link);
+    try { link.click(); }
+    finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objectURL), 60000);
+    }
+  }
+  function card(key, files, save) {
     const section = el("section", "dl-card");
     const intro = el("div", "dl-intro");
     intro.append(el("h2", "", products[key][0]), el("p", "", products[key][1]));
@@ -103,21 +100,20 @@
         const info = el("div", "dl-info");
         const size = Number.isFinite(file.size) && file.size > 0 ? " · " + (file.size / 1048576).toFixed(1) + " MB" : "";
         info.append(el("b", "", "v" + file.version), el("span", "", releaseDate.format(new Date(file.published)) + size));
-        const link = el("a", "btn sm" + (channel === "beta" ? " quiet" : ""), "Download .exe");
-        link.href = file.url;
-        link.referrerPolicy = "no-referrer";
-        link.rel = "noopener noreferrer";
-        link.title = file.name;
-        link.setAttribute("aria-label", "Download " + products[key][0] + " " + title + ", " + signature);
-        row.append(info, link);
+        const button = el("button", "btn sm" + (channel === "beta" ? " quiet" : ""), "Download .exe");
+        button.type = "button";
+        button.title = file.name;
+        button.setAttribute("aria-label", "Download " + products[key][0] + " " + title + ", " + signature);
+        button.addEventListener("click", () => save(file, button));
+        row.append(info, button);
       } else {
-        row.append(el("span", "dl-missing", archive ? "No labeled release found" : "No release available"));
+        row.append(el("span", "dl-missing", "No release available"));
       }
       section.append(row);
     }
     return section;
   }
-  async function show(root, sb, account, ref) {
+  async function show(root, sb, account, ref, notice = "") {
     clear();
     const request = new AbortController();
     controller = request;
@@ -138,16 +134,34 @@
     root.replaceChildren(panel);
     const timeout = setTimeout(() => request.abort(), 45000);
     try {
-      const { files, archive, partial } = await read(sb, account, ref, signal, allowed);
+      const context = account === "firm" ? { account, ref } : { account };
+      const { files, partial } = await read(sb, context, signal, allowed);
       if (signal.aborted) return;
       files.sort((a, b) => Date.parse(b.published) - Date.parse(a.published));
-      status.textContent = archive
-        ? "The live feed is unavailable. Showing publisher-labeled releases from the public archive. Signatures have not been checked."
-        : partial ? "Some releases could not be checked. Refresh to try again." : "";
-      cards.append(...allowed.map(k => card(k, files, archive)));
-      const note = archive ? "Check the publisher in Windows before installing." :
-        "Alpha installers contain an embedded signature. Check the publisher in Windows before installing. Refresh to renew expired links.";
-      panel.append(el("p", "dl-note", note + " Beta installers are unsigned and may trigger a Windows warning."));
+      const summary = partial ? "Some releases could not be checked. Refresh to try again." : "";
+      status.textContent = [notice, summary].filter(Boolean).join(" ");
+      async function save(file, button) {
+        const controls = cards.querySelectorAll("button");
+        controls.forEach(control => control.disabled = true);
+        button.textContent = "Downloading…";
+        status.textContent = "Downloading " + products[file.product][0] + " v" + file.version + "…";
+        try {
+          await download(sb, context, file, signal);
+          status.textContent = summary;
+        } catch (error) {
+          if (signal.aborted) return;
+          if (error.stale) {
+            show(root, sb, account, ref, "That release changed. Choose a version from the refreshed list.");
+            return;
+          }
+          status.textContent = error.message;
+        } finally {
+          controls.forEach(control => control.disabled = false);
+          button.textContent = "Download .exe";
+        }
+      }
+      cards.append(...allowed.map(k => card(k, files, save)));
+      panel.append(el("p", "dl-note", "Alpha installers come from the signed releases folder. Check the publisher in Windows before installing. Beta installers are unsigned and may trigger a Windows warning."));
     } catch (error) {
       if (mount === root && controller.signal === signal)
         status.textContent = signal.aborted ? "The request timed out. Please refresh." : error.message;

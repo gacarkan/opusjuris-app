@@ -7,7 +7,7 @@
 // POST /api/addin/about, open to anyone. No answer, an error, or anything but { ok: true, on: true } leaves both
 // pages exactly as they were: no element is added, no text is changed.
 //
-// The back end's side is /api/addin/... (word_addin_routes.py): about, join, whoami, usage, buy, buy/done, download,
+// The back end's side is /api/addin/... (word_addin_routes.py): about, join, whoami, usage, buy, buy/done,
 // machine/remove, share/invite | remove | accept. They take this site's own session (the emailed code). Card
 // numbers are typed on the payment processor's page, never here: this page only goes to the address the server gives.
 //
@@ -206,7 +206,7 @@
     const PAGE = ctx.page, ui = ctx.ui;
     const API = String(ctx.api || "").replace(/\/+$/, "");
     const $ = (id) => document.getElementById(id);
-    const state = { on: false, terms: "", join: false, buying: false, who: null, usage: null, download: null, error: "", done: null };
+    const state = { on: false, terms: "", join: false, buying: false, who: null, usage: null, error: "", done: null };
     const view = { amount: 0, open: false, agreed: false, needTerms: false, inviteForm: false, link: "", said: {}, busy: "" };
     let over = null;      // the member's overview, as member.js last read it
     const freeOn = () => R.freeTokens > 0;      // the server gives a free token: signing up needs no purchase
@@ -318,13 +318,11 @@
       return '<div class="field" id="' + id + '-field"><label class="agree"><input type="checkbox" id="' + id + '"> <span>I have read and agree to the <a href="' +
         esc(R.terms.page) + '" target="_blank" rel="noopener">' + esc(R.terms.name) + "</a>, including prepaid tokens" + (R.dayLimitUsd ? ", the charges for use and the daily spending limit" : " and the charges for use") + ".</span></label></div>";
     }
-    function install(url, why) {
-      const safe = typeof url === "string" && /^https:\/\//.test(url);
+    function install() {
       return "<h3>Install " + esc(R.name) + "</h3>" +
-        (safe ? '<p><a class="btn" id="word-download" href="' + esc(url) + '" rel="noopener">Download the installer</a></p>' :
-          window.OJDownloads && hasWord() ? '<p><button type="button" class="btn" data-word-download>Choose an installer</button></p>' :
-          '<p class="sub" id="word-download-none">' + esc(why || "The installer is not ready yet.") + "</p>") +
-        '<ol class="steps">' + installSteps(safe ? url : "").map((s) => "<li>" + esc(s) + "</li>").join("") + '</ol><p class="sub word-note">Windows desktop Word only, for now.</p>';
+        (window.OJDownloads && hasWord() ? '<p><button type="button" class="btn" data-word-download>Choose an installer</button></p>' :
+          '<p class="sub" id="word-download-none">Refresh your account to check for installers.</p>') +
+        '<ol class="steps">' + installSteps().map((s) => "<li>" + esc(s) + "</li>").join("") + '</ol><p class="sub word-note">Windows desktop Word only, for now.</p>';
     }
     // Paying: the server names the payment page, and the page goes there and nowhere else.
     async function buy(usd, agreeing) {
@@ -505,7 +503,7 @@
           try {
             const j = await call("buy/done", { session_id: id }, true);
             paid = "";
-            state.done = { kind: "paid", credited: j.credited !== false, wallet: j.wallet || null, download: j.download || "" };
+            state.done = { kind: "paid", credited: j.credited !== false, wallet: j.wallet || null };
             ctx.flash("ok", j.wallet ? "Payment received. Your balance is " + balanceLine(j.wallet.balance_usd, j.wallet.balance_tokens) + "." : "Payment received.");
           } catch (e) {
             if (e.message === "expired") throw e;       // asked again once they have signed in
@@ -524,16 +522,13 @@
       if (PAGE !== "member" || !(await ready)) return null;
       state.error = "";
       try { state.who = await call("whoami", {}, true); }
-      catch (e) { state.who = null; state.usage = null; state.download = null; state.error = e.message === "expired" ? UNREAD : e.message; return null; }
+      catch (e) { state.who = null; state.usage = null; state.error = e.message === "expired" ? UNREAD : e.message; return null; }
       // the terms' version as the server names it now (what anyone is told about the product may be a minute old)
       const named = typeof state.who.terms_version === "string" ? state.who.terms_version.trim() : state.terms;
       if (named !== state.terms) { state.terms = named; await checkTerms(); }
       learnTrial(state.who);        // the free token and the trial, as the server names them now
       if (state.who.terms_accepted === true) view.needTerms = false;
-      if (hasWord()) {
-        const got = await Promise.all([call("usage", {}, true).catch(() => null), call("download", {}, true).catch((e) => ({ why: e.message === "expired" ? "" : e.message }))]);
-        state.usage = got[0]; state.download = got[1];
-      } else { state.usage = null; state.download = null; }
+      state.usage = hasWord() ? await call("usage", {}, true).catch(() => null) : null;
       return state.who;
     }
     // A person who is here for Word and never signed up for the MCP membership: its cards and its card form are
@@ -632,7 +627,6 @@
           '<div class="areas-foot"><button type="button" class="btn" data-act="buy"' + (agree ? ' data-agree="1"' : "") + ">Buy tokens</button>" + said("word-said") + "</div>";
       }
       const dayLimit = spend.period === "day" && num(spend.limit_usd) > 0 ? num(spend.limit_usd) : 0;
-      const dl = state.download || {};
       return '<section class="card" id="word-card"><div class="head"><div><h2 id="word-card-title">' + esc(R.name) + '</h2><div class="sub" id="word-whose">' +
         esc(holder ? "Your prepaid tokens for the Word add-in. No monthly fee." : "You use " + owner + "'s tokens.") + "</div></div>" +
         (ended ? tag("Trial ended", "bad") : waiting && out && !signedIn ? tag("Not started", "warn") : trying && !t.bought && !out && !low ? tag("On trial", "ok") :
@@ -640,7 +634,7 @@
         notes.map((n, i) => '<div class="banner ' + n[0] + ' word-note" id="word-note-' + (i + 1) + '" role="status">' + esc(n[1]) + "</div>").join("") +
         '<div class="plan" id="word-balance"><b>' + esc(dollars(w ? w.balance_usd : 0)) + '</b> <span class="sub">(' + esc(tokens(w ? w.balance_tokens : 0)) + ")</span></div>" +
         '<div class="facts">' + facts.map((f) => "<div><span>" + esc(f[0]) + "</span>" + esc(f[1]) + "</div>").join("") + "</div>" +
-        buying + (state.done ? "" : install(dl.url, dl.why)) +
+        buying + (state.done ? "" : install()) +
         '<div class="cancel-row"><p class="sub" id="word-refunds">' + refundLine(dayLimit) + '</p><a class="link muted" href="' + esc(R.terms.page) + '" target="_blank" rel="noopener">' + esc(R.terms.name) + "</a></div></section>";
     }
 
@@ -716,13 +710,13 @@
     }
 
     function doneCard() {
-      const d = state.done, w = (state.who && state.who.wallet) || d.wallet, dl = state.download || {};
+      const d = state.done, w = (state.who && state.who.wallet) || d.wallet;
       const line = w ? balanceLine(w.balance_usd, w.balance_tokens) : "";
       const heading = d.kind === "paid" ? "Payment received" : "You are in";
       const words = d.kind === "paid" ? (d.credited ? "Your tokens were added." : "This payment was already added to your balance.") + (line ? " Your balance is " + line + "." : "") :
         "You use " + (d.holder ? d.holder + "'s tokens" : "the tokens you were invited to") + "." + (line ? " The balance is " + line + "." : "");
       return '<section class="card" id="word-done"><div class="head"><div><h2 id="word-done-title">' + esc(heading) + '</h2><div class="sub" id="word-done-said">' + esc(words) + "</div></div>" + tag("Ready", "ok") + "</div>" +
-        install(d.download || dl.url, dl.why) + "</section>";
+        install() + "</section>";
     }
 
     function inviteCard() {
