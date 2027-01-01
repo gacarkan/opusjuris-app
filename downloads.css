@@ -1,0 +1,44 @@
+.dl-nav {
+  width: min(100%, 960px); margin: 22px auto 0; display: flex; gap: 22px;
+  padding: 0 clamp(16px, 3vw, 40px);
+}
+.dl-nav button {
+  border: 0; border-bottom: 2px solid transparent; padding: 10px 1px;
+  background: transparent; color: var(--muted); font-size: .92rem; font-weight: 600; cursor: pointer;
+}
+.dl-nav button[aria-pressed="true"] { color: var(--blue); border-color: currentColor; }
+.dl-panel { color: var(--ink); font-size: .92rem; line-height: 1.5; }
+.dl-panel .dl-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
+.dl-panel .dl-header h1 { font-size: 1.5rem; letter-spacing: -.025em; margin: 0; line-height: 1.3; }
+.dl-panel p { margin: 4px 0 0; color: var(--muted); font-size: .88rem; }
+.dl-panel .dl-status:not(:empty) { padding: 12px 16px; border-radius: 8px; margin-bottom: 18px; background: var(--tint); }
+.dl-cards { display: grid; gap: 18px; }
+.dl-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0 22px; }
+.dl-intro { padding: 18px 0; }
+.dl-intro h2 { font-size: 1.05rem; font-weight: 700; margin: 0; letter-spacing: -.01em; }
+.dl-line { border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(175px, 1fr) minmax(180px, 2fr) auto; align-items: center; gap: 16px; padding: 14px 0; }
+.dl-id { display: flex; gap: 12px; align-items: center; }
+.dl-id strong { min-width: 42px; }
+.dl-badge { border-radius: 6px; font-size: .75rem; font-weight: 600; padding: 3px 8px; }
+.dl-alpha { color: var(--ok); background: var(--ok-bg); }
+.dl-beta { color: var(--warn); background: var(--warn-bg); }
+.dl-info { display: grid; gap: 2px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dl-info span, .dl-missing { color: var(--muted); font-size: .83rem; }
+.dl-missing { grid-column: 2 / -1; }
+.dl-panel .btn { font-size: .88rem; border-radius: 8px; padding: 9px 16px; text-align: center; white-space: nowrap; }
+.dl-panel p.dl-note { font-size: .82rem; margin: 18px 0; line-height: 1.65; }
+@media (max-width: 740px) {
+  .dl-line { grid-template-columns: 1fr auto; gap: 6px 12px; }
+  .dl-line .btn { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+  .dl-info { grid-column: 1; }
+  .dl-missing { grid-column: 1 / -1; }
+  .dl-card { padding: 0 15px; }
+}
+@media (max-width: 680px) {
+  #app .side { flex-wrap: wrap; }
+  #app #nav-firm { order: 3; flex: 1 0 100%; flex-wrap: wrap; }
+}
+@media (max-width: 390px) {
+  .dl-line .btn { grid-area: auto; margin-top: 5px; }
+  .dl-line { grid-template-columns: 1fr; }
+}

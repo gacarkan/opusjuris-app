@@ -321,7 +321,9 @@
     function install(url, why) {
       const safe = typeof url === "string" && /^https:\/\//.test(url);
       return "<h3>Install " + esc(R.name) + "</h3>" +
-        (safe ? '<p><a class="btn" id="word-download" href="' + esc(url) + '" rel="noopener">Download the installer</a></p>' : '<p class="sub" id="word-download-none">' + esc(why || "The installer is not ready yet.") + "</p>") +
+        (safe ? '<p><a class="btn" id="word-download" href="' + esc(url) + '" rel="noopener">Download the installer</a></p>' :
+          window.OJDownloads && hasWord() ? '<p><button type="button" class="btn" data-word-download>Choose an installer</button></p>' :
+          '<p class="sub" id="word-download-none">' + esc(why || "The installer is not ready yet.") + "</p>") +
         '<ol class="steps">' + installSteps(safe ? url : "").map((s) => "<li>" + esc(s) + "</li>").join("") + '</ol><p class="sub word-note">Windows desktop Word only, for now.</p>';
     }
     // Paying: the server names the payment page, and the page goes there and nowhere else.
@@ -903,7 +905,7 @@
       } catch (err) { b.disabled = false; await failed(err, "word-share-said"); }
     }
 
-    return { ready, want, problems, signsUp, register, pay, signedInOnJoin, returned, read, only, draw };
+    return { ready, want, problems, signsUp, register, pay, signedInOnJoin, returned, read, only, draw, hasWord };
   }
 
   // go(): the one place the page leaves for another address (the payment page, or the member's page).
