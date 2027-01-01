@@ -215,9 +215,19 @@
   }
   var KINDS = { validate: "Citation validation", search_opinions: "Opinion search", search_statutes: "Statute or rule search", read_opinion: "Opening an opinion",
                 read_section: "Opening a statute or rule", citing: "Citing decisions", tree: "Browsing the library", quotations: "Quotation check", toa: "Table of authorities",
+                shortform: "Short form", format: "Citation format check",
                 "analyze": "Analysis", "memo-analyze": "Document analysis", "apply-case": "Applying an authority", "ai-revise": "AI revise", "brief-ready": "Brief ready",
                 "ask": "Send to AI", "edit-chat": "Assistant", "proofread": "Proofread", "detect-redactions": "Find redactions" };
   function kindWords(k) { return KINDS[k] || KINDS[String(k).replace(/^ai[:\/_-]/, "")] || String(k); }
+  // What costs nothing, each thing named once. Short form and the citation format check run in the pane itself, so
+  // they are free whether or not the server's price list has a row for them: when it has (as it does now), that row
+  // names them; when it has not, they are added here. (Before, the list's own rows came out as the raw names
+  // "shortform" and "format", and the two were then named a second time in words.)
+  function freeWords(prices, free) {
+    var words = free.map(kindWords);
+    ["shortform", "format"].forEach(function (k) { if (!prices[k]) words.push(KINDS[k]); });
+    return words;
+  }
   function pricesHtml(prices) {
     var keys = Object.keys(prices || {});
     if (!keys.length) return "";
@@ -225,7 +235,7 @@
     return '<div class="card">' + head("Prices") +
       paid.map(function (k) { return '<div class="oj-line"><span>' + esc(kindWords(k)) + "</span><span>" + esc(OJ().money(prices[k].usd, prices[k].tokens)) + "</span></div>"; }).join("") +
       '<div class="oj-line"><span>The assistant and analysis</span><span>by use, shown after each</span></div>' +
-      (free.length ? '<div class="oj-row-s">Free: ' + esc(free.map(kindWords).join(", ").toLowerCase()) + ", short form, the citation format check.</div>" : "") +
+      '<div class="oj-row-s">Free: ' + esc(freeWords(prices, free).join(", ").toLowerCase()) + ".</div>" +
       "</div>";
   }
   function wireAccount(again) {

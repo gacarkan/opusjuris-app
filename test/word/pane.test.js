@@ -776,3 +776,36 @@ test("the citation format check has its own button: free, in the pane, also at z
   assert.strictEqual(server.calls.length, before, "no call is made");
   p.close();
 });
+
+test("the account screen's free line names each free thing once, in words, whatever the server's price list carries", async () => {
+  // the server's list as it is today (word_call_prices): it has rows for short form and the format check, which the
+  // pane once printed raw ("shortform, format") and then named again
+  const FULL = { validate: { tokens: 0.01, usd: 0.5 }, search_opinions: { tokens: 0.0025, usd: 0.125 }, search_statutes: { tokens: 0.0025, usd: 0.125 },
+    read_opinion: { tokens: 0, usd: 0 }, read_section: { tokens: 0, usd: 0 }, citing: { tokens: 0, usd: 0 }, tree: { tokens: 0, usd: 0 },
+    quotations: { tokens: 0.01, usd: 0.5 }, toa: { tokens: 0, usd: 0 }, shortform: { tokens: 0, usd: 0 }, format: { tokens: 0, usd: 0 } };
+  const freeLine = (p) => { const m = /Free: [^.]*\./.exec(text(p.$("screen"))); return m ? m[0] : ""; };
+  const once = (line, words) => line.split(words).length - 1;
+  for (const prices of [FULL, null]) {
+    const p = await h.signedIn();
+    if (prices) {
+      const route = "/api/addin/whoami";
+      const f = (body, call) => { delete p.server.routes[route]; const r = p.server.answer(route, body, call.auth); p.server.calls.pop(); p.server.routes[route] = f; r.json.prices = prices; return r; };
+      p.server.routes[route] = f;
+    }
+    p.$("ojBalance").click();
+    await h.until(() => p.$("ojSignOut") && (!prices || /Quotation check/.test(text(p.$("screen")))));
+    const line = freeLine(p);
+    assert.ok(line, "the free line is there");
+    assert.doesNotMatch(line, /shortform|\bformat,|read_|_/, "no raw name of a call: " + line);
+    assert.strictEqual(once(line, "short form"), 1, line);
+    assert.strictEqual(once(line, "citation format check"), 1, line);
+    assert.match(line, /opening an opinion/);
+    if (prices) {
+      assert.strictEqual(line, "Free: opening an opinion, opening a statute or rule, citing decisions, browsing the library, table of authorities, short form, citation format check.");
+      assert.match(text(p.$("screen")), /Quotation check\s*\$0\.50 \(0\.01 tokens\)/);
+    } else {
+      assert.strictEqual(line, "Free: opening an opinion, citing decisions, short form, citation format check.");
+    }
+    p.close();
+  }
+});
