@@ -225,7 +225,11 @@
   #api-base { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; }
   #api-url { overflow-wrap: anywhere; }
   #api-form { padding: 16px; background: var(--tint); border-radius: 8px; margin-bottom: 14px; }
-  #api-form .fields { grid-template-columns: minmax(0, 1fr) minmax(110px, 28%); }
+  #api-form .fields { grid-template-columns: minmax(0, 1fr) minmax(135px, 24%) auto; }
+  #api-form .check { min-height: 40px; cursor: pointer; }
+  #api-form .check input { width: 16px; height: 16px; accent-color: var(--blue); cursor: pointer; }
+  #api-days:disabled { background: var(--bg); color: var(--muted); }
+  #api-form .expiry-note { margin-top: 8px; }
   .api-presets, .api-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; }
   .api-presets { justify-content: space-between; font-size: .88rem; }
   #api-scopes { display: grid; grid-template-columns: 1fr auto auto; align-items: center; font-size: .86rem; gap: 9px 22px; margin-top: 8px; }
@@ -235,8 +239,9 @@
   #api-msg:empty { display: none; }
   #api-list td:first-child, #api-list td.api-grants { white-space: normal; overflow-wrap: anywhere; min-width: 120px; }
   #api-copy { font-size: .84rem; }
-  @media (max-width: 520px) {
+  @media (max-width: 620px) {
     #api-form .fields { grid-template-columns: minmax(0, 1fr); }
+    #api-form .check { min-height: auto; }
     #api-scopes { gap: 12px 10px; }
     #api-form { padding: 12px; }
   }
@@ -438,8 +443,10 @@
           <form class="hidden" id="api-form">
             <div class="fields">
               <label>Token name<input id="api-name" autocomplete="off" required maxlength="60" placeholder="Intranet"></label>
-              <label>Expires in days<input id="api-days" type="number" min="1" max="365" value="90" required></label>
+              <label>Expires in days<input id="api-days" type="number" min="1" max="365" value="90" placeholder="Never" disabled required></label>
+              <label class="check"><input type="checkbox" id="api-never" checked>Never expires</label>
             </div>
+            <div class="sub expiry-note">Revoke tokens when you no longer need them.</div>
             <div class="api-presets"><strong>Permissions</strong><button type="button" id="api-preset" class="link">Intranet preset</button></div>
             <div class="sub">The Intranet preset reads cases, timesheets and expenses.</div>
             <div id="api-scopes" role="group" aria-label="API permissions"></div>
@@ -554,6 +561,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script src="config.js?v=3"></script>
-  <script src="app.js?v=46"></script>
+  <script src="app.js?v=47"></script>
 </body>
 </html>

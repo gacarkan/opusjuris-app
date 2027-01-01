@@ -57,7 +57,7 @@ async function portal(t, rejectCreate = false) {
       case "/api/dev/api-token-create": {
         if (rejectCreate) return response({ ok: false, error: "Revoke an unused API token first." }, 409);
         const item = { id, name: body.name, token_hint: secret.slice(-6), scopes: body.scopes,
-          created_at: "2026-12-31T00:00:00Z", expires_at: "2027-01-30T00:00:00Z" };
+          created_at: "2026-12-31T00:00:00Z", expires_at: body.never_expires ? null : "2027-01-30T00:00:00Z" };
         tokens = [item];
         return response({ ok: true, data: { item, token: secret } });
       }
@@ -74,7 +74,6 @@ async function portal(t, rejectCreate = false) {
   const calls = action => requests.filter(r => r.path === "/api/dev/" + action).map(r => r.body);
   assert.deepEqual(calls("api-tokens"), [{ ref: "TEST" }]);
   await page.fill("#api-name", "Intranet <b>demo</b>");
-  await page.fill("#api-days", "30");
   return { page, requests, calls, errors };
 }
 
@@ -82,12 +81,16 @@ test("Developer creates a read-only intranet token, clears the secret and revoke
   const { page, requests, calls, errors } = await portal(t);
   const checked = await page.locator('#api-form input[name="scope"]:checked').evaluateAll(els => els.map(el => el.value));
   assert.deepEqual(checked.sort(), preset);
+  assert.equal(await page.isChecked("#api-never"), true);
+  assert.equal(await page.isDisabled("#api-days"), true);
+  assert.equal(await page.inputValue("#api-days"), "");
   await page.click("#api-create");
   await page.locator("#api-value").waitFor();
   assert.equal(calls("api-token-create").length, 1);
   const [body] = calls("api-token-create");
   assert.deepEqual({ ...body, scopes: [...body.scopes].sort() },
-    { ref: "TEST", name: "Intranet <b>demo</b>", days: 30, scopes: preset });
+    { ref: "TEST", name: "Intranet <b>demo</b>", never_expires: true, scopes: preset });
+  assert.equal(await page.textContent("#api-list tbody tr td:nth-child(3)"), "Never");
   assert.equal(await page.textContent("#api-value"), secret);
   const list = await page.textContent("#api-list");
   assert.ok(list.includes(body.name));
@@ -108,6 +111,37 @@ test("Developer creates a read-only intranet token, clears the secret and revoke
   assert.deepEqual(calls("token-revoke"), []);
   assert.ok(requests.every(r => r.method === "POST" && r.auth === "Bearer test-session"));
   assert.ok(!JSON.stringify(requests).includes(secret));
+  assert.deepEqual(errors, []);
+});
+
+test("Developer can set an expiry in days and keep it when returning to the token list", async t => {
+  const { page, calls, errors } = await portal(t);
+  await page.uncheck("#api-never");
+  assert.equal(await page.isEnabled("#api-days"), true);
+  assert.equal(await page.inputValue("#api-days"), "90");
+  for (const invalid of ["", "0", "366"]) {
+    await page.fill("#api-days", invalid);
+    await page.click("#api-create");
+    assert.deepEqual(calls("api-token-create"), []);
+  }
+  await page.fill("#api-days", "30");
+  await page.click("#api-create");
+  await page.locator("#api-value").waitFor();
+  const [body] = calls("api-token-create");
+  assert.deepEqual({ ...body, scopes: [...body.scopes].sort() },
+    { ref: "TEST", name: "Intranet <b>demo</b>", days: 30, scopes: preset });
+  const expiry = page.locator("#api-list tbody tr td:nth-child(3)");
+  assert.match(await expiry.innerText(), /2027/);
+  await page.click('#nav-firm [data-tab="billing"]');
+  await page.click('#nav-firm [data-tab="developer"]');
+  assert.match(await expiry.innerText(), /2027/);
+  await page.click("#api-new");
+  assert.equal(await page.isChecked("#api-never"), true);
+  assert.equal(await page.isDisabled("#api-days"), true);
+  await page.uncheck("#api-never");
+  await page.click("#api-preset");
+  assert.equal(await page.isChecked("#api-never"), true);
+  assert.equal(await page.isDisabled("#api-days"), true);
   assert.deepEqual(errors, []);
 });
 

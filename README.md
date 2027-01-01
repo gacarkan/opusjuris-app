@@ -8,11 +8,13 @@ The Sign in link on www.opusjuris.com points here.
 ## Developer → API tokens
 
 Sign in with the firm administrator account and **Manage API keys** permission.
-Choose **New API token**, give the integration a name, select its expiry (1–365
-days) and check the permissions it needs. The Intranet preset reads cases,
-timesheets and expenses. Copy the secret once and save it in the intranet’s
+Choose **New API token**, give the integration a name and check its permissions.
+The Intranet preset selects **Never expires** and read access to cases,
+timesheets and expenses. Clear **Never expires** for a limited lifetime of
+1–365 days (90 by default). Existing tokens keep their original expiry.
+Copy the secret once and save it in the intranet’s
 **Settings → Opus Juris** alongside the API base URL shown here. The list shows
-only the hint, expiry and permissions. Revoke the token here to stop access.
+the token hint, permissions, expiry and last use. Revoke unused tokens here.
 
 The Suite backend provides `/api/dev/api-tokens`, `/api/dev/api-token-create`
 and `/api/dev/api-token-revoke` and requires the firm and portal migrations.

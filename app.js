@@ -648,7 +648,7 @@
   });
   function drawApiTokens(asking) {
     const rows = apiTokens.items.map(t => '<tr><td>' + esc(t.name) + '<br><code>…' + esc(t.token_hint) +
-      '</code></td><td class="api-grants">' + esc(t.scopes.join(", ")) + '</td><td>' + esc(when(t.expires_at)) +
+      '</code></td><td class="api-grants">' + esc(t.scopes.join(", ")) + '</td><td>' + (t.expires_at === null ? "Never" : esc(when(t.expires_at))) +
       '</td><td>' + esc(when(t.last_used_at) || "Never") + '</td><td class="act">' +
       (asking === t.id
         ? '<button type="button" class="link danger" data-api-revoke="' + esc(t.id) + '">Revoke token</button><button type="button" class="link" data-api-keep>Keep</button>'
@@ -668,8 +668,16 @@
       }).join("")).join("");
     $("api-preset").disabled = !preset.every(s => available.includes(s));
   }
+  function syncApiExpiry() {
+    const days = $("api-days");
+    days.disabled = $("api-never").checked;
+    days.value = days.disabled ? "" : days.defaultValue;
+  }
+  $("api-never").addEventListener("change", syncApiExpiry);
   function usePreset() {
     $("api-form").querySelectorAll("[name=scope]").forEach(box => box.checked = preset.includes(box.value));
+    $("api-never").checked = true;
+    syncApiExpiry();
   }
   async function loadApiTokens() {
     resetApiTokens();
@@ -717,7 +725,8 @@
     e.preventDefault();
     if ($("api-create").disabled) return;
     const generation = apiTokens.generation;
-    const name = $("api-name").value.trim(), days = $("api-days").valueAsNumber;
+    const name = $("api-name").value.trim();
+    const expiry = $("api-never").checked ? { never_expires: true } : { days: $("api-days").valueAsNumber };
     const scopes = new FormData(e.currentTarget).getAll("scope");
     if (!name || !scopes.length) {
       $("api-msg").textContent = "Enter a name and select at least one permission.";
@@ -725,7 +734,7 @@
     }
     $("api-create").disabled = $("api-cancel").disabled = true;
     try {
-      const { data } = await call("dev/api-token-create", { ref, name, days, scopes }, true);
+      const { data } = await call("dev/api-token-create", { ref, name, scopes, ...expiry }, true);
       if (generation !== apiTokens.generation) return;
       apiForm(false);
       $("api-value").textContent = data.token;
