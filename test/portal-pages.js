@@ -1,8 +1,11 @@
 "use strict";
-// The accounts page, the member's page and the Download panel in jsdom, for downloads-more.test.js and
+// The accounts page, the member's page and the Download panel in jsdom, for downloads-drive.test.js and
 // usage-more.test.js. Everything outside the page is stood in for: the sign-in service (window.supabase), the
-// back end, the installer feed of the update service and the public release archive (window.fetch), and the
-// clock. No call leaves this machine: a call to any other address is recorded and fails.
+// back end with its two installer routes (window.fetch), saving a file (URL.createObjectURL and a link's click),
+// and the clock. No call leaves this machine: a call to any other address is recorded and fails.
+// (The feed and archive stand-ins below are of the panel before it asked the accounts API; the panel no longer
+// calls either, and a test may assert that seen.feed and seen.archive stay empty.)
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM, VirtualConsole } = require(path.join(process.env.OPUS_APP_DIR || "C:/dev/agnus-dei", "node_modules", "jsdom"));
@@ -22,6 +25,34 @@ function installer(product, channel, version, more) {
   const name = { desktop: "Opus-Juris-Setup-", mini: "Opus-Juris-Mini-Setup-", word: "OpusJurisWord-Setup-" }[product] + version + ".exe";
   return Object.assign({ product, channel, name, version, size: 50 * 1048576, published: "2026-12-23T12:00:00Z", url: CDN + name }, more || {});
 }
+// A release as the accounts API's /api/portal-installers names it: no address, only an opaque revision.
+function release(product, channel, version, more) {
+  const name = { desktop: "Opus-Juris-Setup-", mini: "Opus-Juris-Mini-Setup-", word: "OpusJurisWord-Setup-" }[product] + version + ".exe";
+  return Object.assign({ product, channel, name, version, size: 2048, published: "2026-12-23T12:00:00Z",
+    revision: crypto.createHash("sha256").update(channel + "/" + name).digest("hex") }, more || {});
+}
+// What the API lists for an account: "firm" (Desktop and Mini), "word" (Word), or with no account every release there is.
+const DRIVE = (account) => [
+  release("desktop", "alpha", "4.5.14"), release("desktop", "beta", "4.5.15", { published: "2026-12-31T12:00:00Z", size: 4096 }),
+  release("mini", "alpha", "1.4.0"), release("mini", "beta", "1.4.1", { published: "2026-12-31T12:00:00Z" }),
+  release("word", "alpha", "1.0.0.0"), release("word", "beta", "1.0.0.1", { published: "2026-12-31T12:00:00Z" }),
+].filter((f) => !account || (f.product === "word") === (account === "word"));
+// A file of that many bytes that begins as a Windows program does. Nothing in it can run.
+const exe = (size) => Buffer.concat([Buffer.from("MZ"), Buffer.alloc(Math.max(0, size - 2), 0x20)]);
+/** The two installer routes as the accounts API answers them for someone entitled to `files`; every other route
+ *  goes to `rest` (path, body, headers, init), when given. */
+function driveServer(files, rest) {
+  return (p, body, headers, init) => {
+    if (p === "/api/portal-installers") return { json: { ok: true, partial: false, files } };
+    if (p === "/api/download-installer") {
+      const f = files.find((x) => x && x.revision === body.revision && x.product === body.product && x.channel === body.channel);
+      if (!f) return { status: 409, json: { ok: false } };
+      return { headers: { "Content-Type": "application/octet-stream", "Content-Length": String(f.size), "Content-Disposition": 'attachment; filename="' + f.name + '"' }, bytes: exe(f.size) };
+    }
+    return rest ? rest(p, body, headers, init) : null;
+  };
+}
+
 const CATALOG = () => [
   installer("desktop", "alpha", "4.5.14", { size: 148 * 1048576 }), installer("desktop", "beta", "4.5.15", { size: 147.25 * 1048576, published: "2026-12-31T12:00:00Z" }),
   installer("mini", "alpha", "1.4.0", { size: 96 * 1048576 }), installer("mini", "beta", "1.4.1", { published: "2026-12-31T12:00:00Z" }),
@@ -32,12 +63,13 @@ const CATALOG = () => [
  *  o.url      the page's address
  *  o.now      the clock, as an ISO moment: new Date() and Date.now() answer it
  *  o.session  { email } when the person is signed in (false: nobody)
- *  o.server   (path, body, headers) => { status, json } | "offline" | a promise of one; path is "/api/..."
+ *  o.server   (path, body, headers, init) => { status, json | text | bytes, headers } | "offline" | a promise of one;
+ *             path is "/api/..."; text is a body that is not JSON, bytes a file
  *  o.feed     (body, init) => the same, for the installer feed (left out: 200 with the whole CATALOG)
  *  o.archive  (page, init) => the same, for the public release archive (left out: the call fails the test)
  *  o.holdTimers  long waits (a second and more) are kept in seen.timers and run only when the test runs them */
 function makeWindow(html, o) {
-  const seen = { calls: [], feed: [], archive: [], other: [], errors: [], navigations: 0, timers: [], signedOut: 0 };
+  const seen = { calls: [], feed: [], archive: [], other: [], errors: [], navigations: 0, timers: [], signedOut: 0, saved: [], revoked: [], cancelled: 0 };
   const vc = new VirtualConsole();
   vc.on("jsdomError", (e) => { if (/navigation/i.test(String(e && e.message))) seen.navigations += 1; else seen.errors.push(String(e && (e.stack || e.message))); });
   vc.on("error", (m) => seen.errors.push(String(m)));
@@ -72,9 +104,20 @@ function makeWindow(html, o) {
   const answer = (r) => {
     if (r === "offline") throw new TypeError("Failed to fetch");
     if (!r) r = { status: 404, json: { ok: false, error: "Not found." } };
-    const status = r.status || 200;
+    const status = r.status || 200, heads = {};
+    Object.entries(r.headers || {}).forEach(([k, v]) => { heads[k.toLowerCase()] = String(v); });
     return { ok: status >= 200 && status < 300, status,
-      json: async () => { if (r.text !== undefined) return JSON.parse(r.text); return r.json; } };
+      headers: { get: (name) => (String(name).toLowerCase() in heads ? heads[String(name).toLowerCase()] : null) },
+      body: { cancel: async () => { seen.cancelled += 1; } },
+      blob: async () => { if (r.bytes !== undefined) return new Blob([r.bytes]); return new Blob([r.text !== undefined ? r.text : JSON.stringify(r.json)]); },
+      // a body that is not JSON fails here with the parser's own words, as a browser's does
+      json: async () => { if (r.bytes !== undefined) return JSON.parse(Buffer.from(r.bytes).toString("latin1")); if (r.text !== undefined) return JSON.parse(r.text); return r.json; } };
+  };
+  // saving a file: the page makes an address of its own for what it fetched and clicks a link to it
+  w.URL.createObjectURL = (blob) => { seen.objects = (seen.objects || []).concat(blob); return "blob:https://app.example.test/" + seen.objects.length; };
+  w.URL.revokeObjectURL = (u) => { seen.revoked.push(String(u)); };
+  w.HTMLAnchorElement.prototype.click = function () {
+    seen.saved.push({ href: this.getAttribute("href"), name: this.getAttribute("download"), onPage: this.isConnected, blob: (seen.objects || [])[Number(String(this.getAttribute("href")).split("/").pop()) - 1] });
   };
   // a call that is still waiting when its signal is aborted fails as a browser's does
   const untilAborted = (signal) => new Promise((_, fail) => {
@@ -96,8 +139,8 @@ function makeWindow(html, o) {
       made = o.archive(page, init);
     } else if (url.indexOf(API + "/api/") === 0) {
       const p = url.slice(API.length), headers = init.headers || {};
-      seen.calls.push([p, body || {}, headers.Authorization || ""]);
-      made = o.server ? o.server(p, body || {}, headers) : null;
+      seen.calls.push([p, body || {}, headers.Authorization || "", init]);
+      made = o.server ? o.server(p, body || {}, headers, init) : null;
     } else if (/word-terms\.html$/.test(url)) {
       return { ok: true, status: 200, text: async () => file("agreement", "word-terms.html"), json: async () => { throw new Error("not JSON"); } };
     } else {
@@ -134,9 +177,11 @@ function panel(h, root) {
   h.all(".dl-card", root).forEach((card) => {
     const lines = {};
     h.all(".dl-line", card).forEach((line) => {
-      const a = line.querySelector("a");
+      const a = line.querySelector("a"), button = line.querySelector("button");
       lines[h.text(line.querySelector(".dl-id strong"))] = a
         ? { badge: h.text(line.querySelector(".dl-badge")), version: h.text(line.querySelector(".dl-info b")), info: h.text(line.querySelector(".dl-info span")), href: a.getAttribute("href") }
+        : button
+        ? { badge: h.text(line.querySelector(".dl-badge")), version: h.text(line.querySelector(".dl-info b")), info: h.text(line.querySelector(".dl-info span")), file: button.getAttribute("title") }
         : h.text(line.querySelector(".dl-missing"));
     });
     cards[h.text(card.querySelector("h2"))] = lines;
@@ -144,6 +189,8 @@ function panel(h, root) {
   return cards;
 }
 const links = (h, root) => h.all(".dl-line a", root).map((a) => a.getAttribute("href"));
+// The Download buttons of the panel, in the order shown; each one's title is the file it saves.
+const buttons = (h, root) => h.all(".dl-line button", root);
 
 /** The Download panel alone: an empty page with downloads.js, and OJDownloads.show called as the pages call it. */
 async function openPanel(o) {
@@ -156,6 +203,7 @@ async function openPanel(o) {
   h.status = () => h.text(h.root.querySelector(".dl-status") || h.root);
   h.cards = () => panel(h, h.root);
   h.links = () => links(h, h.root);
+  h.buttons = () => buttons(h, h.root);
   if (o.account !== null) await h.show(o.account || "firm", "ref" in o ? o.ref : "TEST");
   return h;
 }
@@ -175,6 +223,7 @@ async function openAccounts(o) {
   h.tabsShown = () => h.all("#nav-firm .nav-item").filter((b) => !b.classList.contains("hidden")).map((b) => b.dataset.tab);
   h.cards = () => panel(h, h.$("tab-download"));
   h.links = () => links(h, h.$("tab-download"));
+  h.buttons = () => buttons(h, h.$("tab-download"));
   return h;
 }
 
@@ -189,7 +238,8 @@ async function openMember(o) {
   await h.settle(25);
   h.cards = () => panel(h, h.$("member-download"));
   h.links = () => links(h, h.$("member-download"));
+  h.buttons = () => buttons(h, h.$("member-download"));
   return h;
 }
 
-module.exports = { openPanel, openAccounts, openMember, installer, CATALOG, panel, links, tick, file, API, AUTH, FEED, ARCHIVE, CDN, RELEASES, ROOT };
+module.exports = { openPanel, openAccounts, openMember, installer, CATALOG, release, DRIVE, driveServer, exe, panel, links, buttons, tick, file, API, AUTH, FEED, ARCHIVE, CDN, RELEASES, ROOT };
