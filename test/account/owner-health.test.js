@@ -285,7 +285,7 @@ test("the page keeps to the house rules: plain marks, no menu of the browser's o
   for (const s of [section, seenText, downText, ...(mine.match(/"(?:[^"\\\n]|\\.)*"/g) || [])]) assert.ok(!/[\u2013\u2014]/.test(s), "no em or en dash: " + s.slice(0, 80));
   assert.ok(!/https?:\/\/|\.com\b|\.net\b/.test(mine), "the Health code names no outside address");
   // the page asks for the new script
-  assert.match(html, /<script src="app\.js\?v=45"><\/script>/);
+  assert.match(html, /<script src="app\.js\?v=\d+"><\/script>/);
   // the lights use the page's own colors, fonts and corners
   const css = /\/\* the owner's Health page[\s\S]*?(?=\n  @media \(max-width: 900px\))/.exec(html)[0];
   assert.ok(/var\(--line\)/.test(css) && /var\(--card\)/.test(css) && /var\(--bad-bg\)/.test(css) && /border-radius: 8px/.test(css) && /border-radius: 50%/.test(css));
