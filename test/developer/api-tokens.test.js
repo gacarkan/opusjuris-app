@@ -22,8 +22,8 @@ test.before(async () => {
 });
 test.after(async () => browser?.close());
 
-async function portal(t, { rejectCreate = false, legacy = false } = {}) {
-  const page = await browser.newPage();
+async function portal(t, { rejectCreate = false, legacy = false, editable = !legacy, initial = [], onUpdate } = {}) {
+  const page = await browser.newPage({ offline: true, serviceWorkers: "block" });
   t.after(() => page.close());
   page.setDefaultTimeout(5000);
   const errors = [];
@@ -36,8 +36,8 @@ async function portal(t, { rejectCreate = false, legacy = false } = {}) {
   });
   // Serve only the local page, local script and synthetic responses. Block third-party requests.
   const requests = [];
-  let tokens = [];
-  await page.route("**/*", route => {
+  let tokens = structuredClone(initial);
+  await page.route("**/*", async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.origin !== origin) return route.abort();
     if (url.pathname === "/") return route.fulfill({ path: path.join(root, "index.html") });
@@ -55,18 +55,27 @@ async function portal(t, { rejectCreate = false, legacy = false } = {}) {
       case "/api/dev/api-tokens": {
         const data = { tokens, available_scopes: scopes };
         if (!legacy) data.supports_never_expires = true;
+        if (editable) data.supports_scope_edit = true;
         return response({ ok: true, data });
       }
       case "/api/dev/api-token-create": {
         if (legacy && "never_expires" in body) return response({ ok: false, error: "Invalid API token parameters." }, 400);
         if (rejectCreate) return response({ ok: false, error: "Revoke an unused API token first." }, 409);
-        const item = { id, name: body.name, token_hint: secret.slice(-6), scopes: body.scopes,
+        const item = { id, name: body.name, token_hint: secret.slice(-6), scopes: body.scopes, created_by: "admin@example.test",
           created_at: "2026-12-31T00:00:00Z", expires_at: body.never_expires ? null : "2027-01-30T00:00:00Z" };
         tokens = [item];
         return response({ ok: true, data: { item, token: secret } });
       }
+      case "/api/dev/api-token-update": {
+        const item = tokens.find(value => value.id === body.id);
+        if (!editable || !item) return response({ ok: false, error: "Token unavailable." }, 404);
+        const error = await onUpdate?.(item, body);
+        if (error) return response({ ok: false, error: error.message }, error.status);
+        item.scopes = [...body.scopes].sort();
+        return response({ ok: true, data: { item } });
+      }
       case "/api/dev/api-token-revoke":
-        tokens = [];
+        tokens = tokens.filter(token => token.id !== body.id);
         return response({ ok: true, data: {} });
       default:
         return response({ ok: false, error: "Unexpected request" }, 404);
@@ -74,16 +83,21 @@ async function portal(t, { rejectCreate = false, legacy = false } = {}) {
   });
   await page.goto(origin + "/#developer");
   await page.locator("#tok-list").getByText("Existing MCP").waitFor();
-  await page.click("#api-new");
+  await page.locator("#api-new:enabled").waitFor();
+  await page.locator("#me").filter({ hasText: "admin@example.test" }).waitFor({ state: "attached" });
   const calls = action => requests.filter(r => r.path === "/api/dev/" + action).map(r => r.body);
   assert.deepEqual(calls("api-tokens"), [{ ref: "TEST" }]);
-  await page.fill("#api-name", "Intranet <b>demo</b>");
+  if (!initial.length) {
+    await page.click("#api-new");
+    await page.fill("#api-name", "Intranet <b>demo</b>");
+  }
   return { page, requests, calls, errors };
 }
 
 test("Developer creates a read-only intranet token, clears the secret and revokes only that token", async t => {
   const { page, requests, calls, errors } = await portal(t);
   const checked = await page.locator('#api-form input[name="scope"]:checked').evaluateAll(els => els.map(el => el.value));
+  assert.match(await page.locator('#api-form').innerText(), /Only a Timesheet admin can read billing overrides/);
   assert.deepEqual(checked.sort(), preset);
   assert.equal(await page.isEnabled("#api-never"), true);
   assert.equal(await page.isVisible("#api-expiry-required"), false);
@@ -204,5 +218,144 @@ test("Developer requires a scope, honors a custom selection and clears the token
   assert.ok(!(await page.content()).includes(secret));
   await page.click('#nav-firm [data-tab="developer"]');
   assert.equal(await page.textContent("#api-value"), "");
+  assert.deepEqual(errors, []);
+});
+
+const active = { id, name: "Intranet <b>demo</b>", token_hint: "aa0022", created_by: "admin@example.test", scopes: ["time:write", "tasks:read"],
+  created_at: "2026-12-31T00:00:00Z", expires_at: "2030-02-01T00:00:00Z" };
+const second = { ...active, id: "c108a3ec-6e04-4daa-91e4-2a84b5cc99ab", token_hint: "cc0044",
+  scopes: ["cases:write"], expires_at: null };
+const edit = '#api-list [data-api-edit="' + id + '"]';
+const checked = page => page.locator("#api-scopes input:checked").evaluateAll(boxes => boxes.map(b => b.value).sort());
+
+test("editing the selected token preserves its secret, name, expiry and other tokens", async t => {
+  const { page, requests, calls, errors } = await portal(t, { initial: [second, active] });
+  await page.click(edit);
+  assert.match(await page.innerText("#api-edit-title"), /Intranet <b>demo<\/b>.*aa0022/);
+  assert.equal(await page.locator("#api-edit-title b").count(), 0);
+  for (const field of ["#api-name", "#api-days", "#api-never"]) {
+    assert.equal(await page.isVisible(field), false);
+    assert.equal(await page.isDisabled(field), true);
+  }
+  assert.match(await page.innerText("#api-form"), /Only a Timesheet admin/);
+  assert.match(await page.innerText("#api-form"), /Timesheet admins can also manage expenses on accessible cases with Expenses write access/);
+  assert.deepEqual(await checked(page), [...active.scopes].sort());
+  await page.click("#api-preset");
+  assert.deepEqual(await checked(page), preset);
+  await page.click("#api-cancel");
+  assert.deepEqual(calls("api-token-update"), []);
+  await page.click(edit);
+  assert.deepEqual(await checked(page), [...active.scopes].sort());
+  for (const scope of active.scopes) await page.uncheck('#api-scopes input[value="' + scope + '"]');
+  await page.click("#api-create");
+  assert.match(await page.innerText("#api-msg"), /at least one permission/);
+  assert.deepEqual(calls("api-token-update"), []);
+  await page.click("#api-preset");
+  await page.check('#api-scopes input[value="time:write"]');
+  await page.getByRole("button", { name: "Save permissions" }).click();
+  await page.locator("#api-status").filter({ hasText: "Permissions saved" }).waitFor();
+  const updated = ["cases:read", "time:read", "time:write", "expenses:read"];
+  assert.deepEqual(calls("api-token-update"), [{ ref: "TEST", id, expected_scopes: active.scopes, scopes: updated }]);
+  const rows = page.locator("#api-list tbody tr");
+  assert.equal(await rows.count(), 2);
+  assert.equal(await rows.first().locator(".api-grants").innerText(), "cases:write");
+  assert.equal(await rows.first().locator("td:nth-child(3)").innerText(), "Never");
+  assert.match(await rows.last().locator("td:nth-child(3)").innerText(), /2030/);
+  assert.equal(await rows.last().locator(".api-grants").innerText(), updated.sort().join(", "));
+  assert.equal(await page.textContent("#api-value"), "");
+  assert.equal(await page.isVisible("#api-made"), false);
+  assert.ok(requests.every(r => r.method === "POST" && r.auth === "Bearer test-session"));
+  assert.ok(!JSON.stringify(requests).includes(secret));
+  for (const action of ["api-token-create", "api-token-revoke", "token-create", "token-revoke"])
+    assert.deepEqual(calls(action), []);
+  await page.click(edit);
+  assert.deepEqual(await checked(page), updated);
+  await page.click("#api-cancel");
+  await page.click("#api-new");
+  assert.equal(await page.isEnabled("#api-name"), true);
+  assert.equal(await page.isChecked("#api-never"), true);
+  assert.deepEqual(await checked(page), preset);
+  assert.deepEqual(errors, []);
+});
+
+test("old servers omit Edit permissions, and unsupported scopes cannot be lost", async t => {
+  const old = await portal(t, { initial: [active], editable: false });
+  assert.equal(await old.page.locator("[data-api-edit]").count(), 0);
+  assert.equal(await old.page.isVisible("#api-edit-unavailable"), true);
+  assert.match(await old.page.innerText("#api-edit-unavailable"), /API server update/);
+  assert.equal(await old.page.isVisible("[data-api-ask]"), true);
+  const newer = await portal(t, { initial: [{ ...active, scopes: ["cases:read", "unknown:read"] }] });
+  await newer.page.click(edit);
+  assert.match(await newer.page.innerText("#api-msg"), /cannot display/);
+  assert.equal(await newer.page.isVisible("#api-form"), false);
+  for (const view of [old, newer]) {
+    assert.deepEqual(view.calls("api-token-update"), []);
+    assert.deepEqual(view.errors, []);
+  }
+});
+
+test("only the token creator can edit permissions, while the current admin can revoke any firm token", async t => {
+  const { page, calls, errors } = await portal(t, { initial: [active, { ...second, created_by: "past@example.test" }] });
+  assert.equal(await page.isVisible("#api-edit-unavailable"), false);
+  assert.equal(await page.locator("[data-api-edit]").count(), 1);
+  assert.equal(await page.isVisible(edit), true);
+  const other = page.locator("#api-list tbody tr").last();
+  assert.match(await other.innerText(), /Only the creator can edit/);
+  await other.locator("[data-api-ask]").click();
+  await other.locator("[data-api-revoke]").click();
+  await page.locator("#api-list tbody tr").nth(1).waitFor({ state: "detached" });
+  assert.deepEqual(calls("api-token-revoke"), [{ ref: "TEST", id: second.id }]);
+  assert.deepEqual(calls("api-token-update"), []);
+  assert.equal(await page.isVisible(edit), true);
+  assert.deepEqual(errors, []);
+});
+
+test("a failed save keeps the draft, and a competing update refreshes permissions without overwriting them", async t => {
+  let attempt = 0;
+  const { page, calls, errors } = await portal(t, { initial: [active], onUpdate(item) {
+    if (++attempt === 1) return { status: 503, message: "Service unavailable." };
+    item.scopes = ["shipping:read"];
+    return { status: 409, message: "Permissions have changed." };
+  } });
+  await page.click(edit);
+  await page.click("#api-preset");
+  await page.click("#api-create");
+  await page.locator("#api-msg").filter({ hasText: "Service unavailable" }).waitFor();
+  assert.equal(await page.isEnabled("#api-create"), true);
+  assert.deepEqual(await checked(page), preset);
+  await page.click("#api-create");
+  await page.locator("#api-msg").filter({ hasText: "Permissions have changed" }).waitFor();
+  assert.equal(await page.isVisible("#api-form"), false);
+  assert.equal(await page.innerText("#api-list .api-grants"), "shipping:read");
+  await page.click(edit);
+  assert.deepEqual(await checked(page), ["shipping:read"]);
+  assert.equal(calls("api-tokens").length, 2);
+  assert.equal(calls("api-token-update").length, 2);
+  assert.deepEqual(errors, []);
+});
+
+test("a late response from a previous tab visit cannot disturb another editor", async t => {
+  let finish;
+  const paused = new Promise(resolve => { finish = resolve; });
+  const { page, calls, errors } = await portal(t, { initial: [active, second], onUpdate: () => paused });
+  const request = page.waitForRequest(origin + "/api/dev/api-token-update");
+  await page.click(edit);
+  await page.click("#api-preset");
+  await page.click("#api-create");
+  await request;
+  for (const selector of ["#api-create", "#api-cancel", "#api-preset", edit, "#api-list [data-api-ask]"])
+    assert.equal(await page.isDisabled(selector), true);
+  await page.click('#nav-firm [data-tab="billing"]');
+  await page.click('#nav-firm [data-tab="developer"]');
+  await page.click('[data-api-edit="' + second.id + '"]');
+  const completed = page.waitForResponse(origin + "/api/dev/api-token-update");
+  finish();
+  await (await completed).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.match(await page.innerText("#api-edit-title"), /cc0044/);
+  assert.deepEqual(await checked(page), second.scopes);
+  assert.equal(await page.innerText("#api-status"), "");
+  assert.equal(await page.isEnabled("#api-create"), true);
+  assert.equal(calls("api-token-update").length, 1);
   assert.deepEqual(errors, []);
 });

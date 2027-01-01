@@ -56,7 +56,7 @@
     catch (e) { throw new Error("The accounts service could not be reached. Try again in a moment."); }
     const j = await res.json().catch(() => ({}));
     if (res.status === 401) throw new Error("expired");
-    if (!res.ok || !j.ok) throw new Error(j.error || "Something went wrong. Please try again.");
+    if (!res.ok || !j.ok) throw Object.assign(new Error(j.error || "Something went wrong. Please try again."), { status: res.status });
     return j;
   }
   const tokens = (v) => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -198,8 +198,15 @@
   }
   async function refresh() {
     const j = await call("overview", { ref }, true);
+    const previousAdmin = current?.account?.admin_email;
     current = j;
     render(j);
+    // A direct link to Developer starts the token list and overview in
+    // parallel. Update issuer-only actions if the list arrived first.
+    if (previousAdmin !== j.account.admin_email && apiTokens.open && apiTokens.allowEdit && apiTokens.items.length) {
+      drawApiTokens();
+      apiBusy(apiTokens.busy);
+    }
   }
   function render(j) {
     const a = j.account, p = j.plan, m = j.method, u = j.usage || {};
@@ -621,7 +628,8 @@
     }
   });
   // The Suite API and MCP have separate credentials and response formats.
-  const apiTokens = { generation: 0, open: false, items: [], shown: "", allowNever: false };
+  const apiTokens = { generation: 0, open: false, items: [], shown: "", allowNever: false,
+    allowEdit: false, editing: null, busy: false };
   const preset = ["cases:read", "time:read", "expenses:read"];
   $("api-url").textContent = $("api-copy-url").dataset.copy = API + "/api/v2";
   function clearApiSecret() {
@@ -635,28 +643,48 @@
     apiTokens.generation++;
     apiTokens.open = false;
     apiTokens.allowNever = false;
+    apiTokens.allowEdit = false;
     apiTokens.items = [];
     clearApiSecret();
     $("api-list").replaceChildren();
-    $("api-form").classList.add("hidden");
-    $("api-new").classList.remove("hidden");
-    $("api-new").disabled = true;
-    $("api-msg").textContent = "";
+    $("api-scopes").replaceChildren();
+    $("api-edit-unavailable").classList.add("hidden");
+    apiForm(false);
+    apiBusy(false);
   }
   window.addEventListener("pagehide", resetApiTokens);
   window.addEventListener("pageshow", e => {
     if (e.persisted && !$("app").classList.contains("hidden") && !$("tab-developer").classList.contains("hidden") && ref !== OWNER_REF) loadApiTokens();
   });
+  function canEditApiToken(token) {
+    const email = current?.account?.admin_email?.trim().toLowerCase();
+    return apiTokens.allowEdit && !!email && token.created_by === email;
+  }
+  function editApiButton(token) {
+    if (!apiTokens.allowEdit) return "";
+    if (!canEditApiToken(token)) return '<span class="sub issuer-note">Only the creator can edit</span>';
+    return '<button type="button" class="link" data-api-edit="' + esc(token.id) + '">Edit permissions</button>';
+  }
   function drawApiTokens(asking) {
     const rows = apiTokens.items.map(t => '<tr><td>' + esc(t.name) + '<br><code>…' + esc(t.token_hint) +
       '</code></td><td class="api-grants">' + esc(t.scopes.join(", ")) + '</td><td>' + (t.expires_at === null ? "Never" : esc(when(t.expires_at))) +
       '</td><td>' + esc(when(t.last_used_at) || "Never") + '</td><td class="act">' +
       (asking === t.id
         ? '<button type="button" class="link danger" data-api-revoke="' + esc(t.id) + '">Revoke token</button><button type="button" class="link" data-api-keep>Keep</button>'
-        : '<button type="button" class="link" data-api-ask="' + esc(t.id) + '">Revoke</button>') + '</td></tr>');
+        : editApiButton(t) +
+          '<button type="button" class="link" data-api-ask="' + esc(t.id) + '">Revoke</button>') + '</td></tr>');
     $("api-list").innerHTML = rows.length
       ? '<table><thead><tr><th>Name</th><th>Permissions</th><th>Expires</th><th>Last used</th><th></th></tr></thead><tbody>' + rows.join("") + "</tbody></table>"
       : '<div class="empty">No active API tokens.</div>';
+  }
+  function apiBusy(busy) {
+    apiTokens.busy = busy;
+    $("api-controls").disabled = busy;
+    $("api-new").disabled = busy || !apiTokens.open;
+    // Keep the active editor and the token it targets together until the
+    // user saves or cancels. A pending revoke must also finish first.
+    const locked = busy || !$("api-form").classList.contains("hidden");
+    $("api-list").querySelectorAll("button").forEach(button => button.disabled = locked);
   }
   function drawScopes(available) {
     const names = { cases: "Cases", tasks: "Tasks", time: "Timesheets", expenses: "Expenses", shipping: "Shipping & subpoenas" };
@@ -676,12 +704,17 @@
     days.value = days.disabled ? "" : days.defaultValue;
   }
   $("api-never").addEventListener("change", syncApiExpiry);
-  function usePreset() {
-    $("api-form").querySelectorAll("[name=scope]").forEach(box => box.checked = preset.includes(box.value));
-    $("api-never").checked = apiTokens.allowNever;
-    syncApiExpiry();
+  function selectScopes(scopes) {
+    $("api-scopes").querySelectorAll("[name=scope]").forEach(box => box.checked = scopes.includes(box.value));
   }
-  async function loadApiTokens() {
+  function usePreset() {
+    selectScopes(preset);
+    if (!apiTokens.editing) {
+      $("api-never").checked = apiTokens.allowNever;
+      syncApiExpiry();
+    }
+  }
+  async function loadApiTokens(warning = "") {
     resetApiTokens();
     apiTokens.open = true;
     const generation = apiTokens.generation;
@@ -690,6 +723,8 @@
       const { data } = await call("dev/api-tokens", { ref }, true);
       if (generation !== apiTokens.generation) return;
       apiTokens.items = data.tokens;
+      apiTokens.allowEdit = data.supports_scope_edit === true;
+      $("api-edit-unavailable").classList.toggle("hidden", apiTokens.allowEdit);
       // Older servers reject the never_expires parameter, even when it is false.
       apiTokens.allowNever = data.supports_never_expires === true;
       $("api-never").disabled = !apiTokens.allowNever;
@@ -697,22 +732,36 @@
       drawScopes(data.available_scopes);
       drawApiTokens();
       $("api-new").disabled = false;
+      $("api-msg").textContent = warning;
     } catch (err) {
       if (generation !== apiTokens.generation || await expiredOut(err)) return;
       $("api-msg").textContent = "API tokens are unavailable. Check the Suite API deployment and Manage API keys permission.";
       $("api-list").innerHTML = '<button type="button" class="link" data-api-retry>Try again</button>';
     }
   }
-  function apiForm(open) {
+  function apiForm(open, token = null) {
+    apiTokens.editing = token;
     $("api-form").classList.toggle("hidden", !open);
     $("api-new").classList.toggle("hidden", open);
+    $("api-details").classList.toggle("hidden", !!token);
+    $("api-details").disabled = !!token;
+    $("api-edit").classList.toggle("hidden", !token);
+    $("api-edit-title").textContent = token ? "Edit permissions for " + token.name + " (…" + token.token_hint + ")" : "";
+    $("api-create").textContent = token ? "Save permissions" : "Create API token";
     $("api-msg").textContent = "";
+    $("api-status").textContent = "";
+    apiBusy(apiTokens.busy);
     if (open) {
       clearApiSecret();
       $("api-form").reset();
-      $("api-name").value = "Intranet";
-      usePreset();
-      $("api-name").select();
+      if (token) {
+        selectScopes(token.scopes);
+        $("api-edit-title").focus();
+      } else {
+        $("api-name").value = "Intranet";
+        usePreset();
+        $("api-name").select();
+      }
     }
   }
   $("api-new").addEventListener("click", () => apiForm(true));
@@ -729,54 +778,84 @@
   });
   $("api-form").addEventListener("submit", async e => {
     e.preventDefault();
-    if ($("api-create").disabled) return;
+    if (!apiTokens.open || apiTokens.busy || $("api-form").classList.contains("hidden")) return;
     const generation = apiTokens.generation;
+    const editing = apiTokens.editing;
     const name = $("api-name").value.trim();
-    if ($("api-never").checked && !apiTokens.allowNever) {
+    if (!editing && $("api-never").checked && !apiTokens.allowNever) {
       $("api-msg").textContent = "Refresh the page to check which expiration options are available.";
       return;
     }
     const expiry = $("api-never").checked ? { never_expires: true } : { days: $("api-days").valueAsNumber };
     const scopes = new FormData(e.currentTarget).getAll("scope");
-    if (!name || !scopes.length) {
-      $("api-msg").textContent = "Enter a name and select at least one permission.";
+    if ((!editing && !name) || !scopes.length) {
+      $("api-msg").textContent = editing ? "Select at least one permission." : "Enter a name and select at least one permission.";
       return;
     }
-    $("api-create").disabled = $("api-cancel").disabled = true;
+    $("api-msg").textContent = "";
+    apiBusy(true);
     try {
-      const { data } = await call("dev/api-token-create", { ref, name, scopes, ...expiry }, true);
+      const { data } = editing
+        ? await call("dev/api-token-update", { ref, id: editing.id, scopes, expected_scopes: editing.scopes }, true)
+        : await call("dev/api-token-create", { ref, name, scopes, ...expiry }, true);
       if (generation !== apiTokens.generation) return;
-      apiForm(false);
-      $("api-value").textContent = data.token;
-      $("api-made").classList.remove("hidden");
-      apiTokens.shown = data.item.id;
-      apiTokens.items.unshift(data.item);
+      if (editing) {
+        if (data?.item?.id !== editing.id || !Array.isArray(data.item.scopes)) {
+          return loadApiTokens("Check the refreshed permissions before making another change.");
+        }
+        apiTokens.items = apiTokens.items.map(item => item.id === editing.id ? data.item : item);
+        apiForm(false);
+        $("api-status").textContent = "Permissions saved for " + editing.name + " (…" + editing.token_hint + ").";
+      } else {
+        apiForm(false);
+        $("api-value").textContent = data.token;
+        $("api-made").classList.remove("hidden");
+        apiTokens.shown = data.item.id;
+        apiTokens.items.unshift(data.item);
+      }
       drawApiTokens();
     } catch (err) {
-      if (generation === apiTokens.generation && !(await expiredOut(err))) $("api-msg").textContent = err.message;
+      if (generation !== apiTokens.generation || await expiredOut(err)) return;
+      if (editing && [403, 404, 409, 410].includes(err.status)) {
+        return loadApiTokens(err.message + " Review the refreshed token list before trying again.");
+      }
+      $("api-msg").textContent = err.message;
     } finally {
-      $("api-create").disabled = $("api-cancel").disabled = false;
+      if (generation === apiTokens.generation) apiBusy(false);
     }
   });
   $("api-list").addEventListener("click", async e => {
     const button = e.target.closest("button");
-    if (!button) return;
+    if (!button || apiTokens.busy || !$("api-form").classList.contains("hidden")) return;
     if (button.hasAttribute("data-api-retry")) return loadApiTokens();
+    if (button.dataset.apiEdit && apiTokens.allowEdit) {
+      const token = apiTokens.items.find(t => t.id === button.dataset.apiEdit);
+      if (!token || !canEditApiToken(token)) return;
+      const available = Array.from($("api-scopes").querySelectorAll("[name=scope]"), box => box.value);
+      if (!token.scopes.every(scope => available.includes(scope))) {
+        $("api-msg").textContent = "This token has permissions the editor cannot display. Refresh the portal before editing.";
+        return;
+      }
+      return apiForm(true, token);
+    }
     const id = button.dataset.apiRevoke;
     if (!id) return drawApiTokens(button.dataset.apiAsk);
     const generation = apiTokens.generation;
-    button.disabled = true;
+    apiBusy(true);
     try {
       await call("dev/api-token-revoke", { ref, id }, true);
       if (generation !== apiTokens.generation) return;
       if (id === apiTokens.shown) clearApiSecret();
       apiTokens.items = apiTokens.items.filter(t => t.id !== id);
       $("api-msg").textContent = "";
+      $("api-status").textContent = "";
       drawApiTokens();
     } catch (err) {
       if (generation !== apiTokens.generation || await expiredOut(err)) return;
       $("api-msg").textContent = err.message;
       drawApiTokens();
+    } finally {
+      if (generation === apiTokens.generation) apiBusy(false);
     }
   });
   function showFirm() { $("main-owner").classList.add("hidden"); $("nav-owner").classList.add("hidden"); $("main-firm").classList.remove("hidden"); $("nav-firm").classList.remove("hidden"); }

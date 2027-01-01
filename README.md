@@ -14,10 +14,15 @@ timesheets and expenses. Clear **Never expires** for a limited lifetime of
 1–365 days (90 by default). Existing tokens keep their original expiry.
 Copy the secret once and save it in the intranet’s
 **Settings → Opus Juris** alongside the API base URL shown here. The list shows
-the token hint, permissions, expiry and last use. Revoke unused tokens here.
+the token hint, permissions, expiry and last use. Use **Edit permissions** on an
+active API token to change read or write access, then **Save permissions**.
+The same token uses its new permissions on the next request. Its name and
+expiry stay the same. Revoke the token to remove all access.
 
-The Suite backend provides `/api/dev/api-tokens`, `/api/dev/api-token-create`
-and `/api/dev/api-token-revoke` and requires the firm and portal migrations.
+The Suite backend provides `/api/dev/api-tokens`, `/api/dev/api-token-create`,
+`/api/dev/api-token-update` and `/api/dev/api-token-revoke` and requires the
+firm and portal migrations. Permission editing uses the existing scopes column
+and is available when the server advertises `supports_scope_edit`.
 The existing MCP credentials and tools have their own endpoints.
 Run `node --test test/developer/api-tokens.test.js` with Playwright and Chromium
 or set `CHROME_PATH` to the installed Chrome executable. These tests run offline.
