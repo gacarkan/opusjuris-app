@@ -1,0 +1,201 @@
+:root {
+  --ink:#12233f; --muted:#526580; --line:#dce3ed; --blue:#2059d8; --pale:#edf4ff;
+  --green:#067452; color-scheme:light; background:#f7f9fc; color:var(--ink);
+  font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif;
+}
+* {box-sizing:border-box}
+body {margin:0; height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden}
+[hidden],.icons,#mobile {display:none!important}
+.srOnly {position:absolute; width:1px; height:1px; overflow:hidden; white-space:nowrap; clip-path:inset(50%)}
+button,input {font:inherit; color:inherit}
+button {border:1px solid var(--line); background:white; font-weight:600; cursor:pointer; touch-action:manipulation;
+  display:inline-flex; justify-content:center; align-items:center; gap:8px; border-radius:8px; padding:9px 15px}
+button:enabled:hover {background:var(--pale); color:var(--blue)}
+button:disabled {opacity:.46; cursor:default}
+:focus-visible {outline:3px solid #376af0; outline-offset:2px}
+button.primary {background:var(--blue); color:white; border-color:transparent}
+button.primary:enabled:hover {background:#1749bb; color:white}
+svg {width:18px; height:18px; flex-shrink:0; fill:none; stroke:currentColor; stroke-width:1.7;
+  stroke-linecap:round; stroke-linejoin:round; vertical-align:middle}
+h1,h2,p {margin:0}
+h1,h2 {font-size:22px; font-weight:650; letter-spacing:-.025em; line-height:1.25}
+p {line-height:1.52; color:var(--muted)}
+header {background:white; display:flex; flex:none; gap:22px; padding:12px 24px; min-height:72px;
+  align-items:center; border-bottom:1px solid var(--line)}
+#logo {width:110px; height:40px; object-fit:contain; font:bold 17px Georgia; align-self:center}
+#heading {padding-left:22px; border-left:1px solid var(--line); min-width:0}
+#heading>* {display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+#title {font-size:16px; font-weight:650}
+#from,#email {font-size:13px; color:var(--muted)}
+.private {display:flex; align-items:center; white-space:nowrap; gap:6px; margin-left:auto; font-size:13px; color:var(--muted)}
+#exit {padding:7px 15px}
+#state {flex:auto; display:grid; place-items:center; padding:18px; overflow:auto}
+#state>div {border:1px solid var(--line); background:white; border-radius:16px; padding:34px 26px; text-align:center; width:min(100%,450px)}
+#state svg,.stamp {width:46px; height:46px; padding:11px; background:var(--pale); color:var(--blue); border-radius:50%; margin-bottom:16px}
+#state p,#retry,#complete p,#download,#refresh {margin-top:14px}
+#headline:focus,#stepTitle:focus,#doneTitle:focus {outline:none}
+#workspace {flex:auto; display:grid; grid-template-columns:minmax(0,1fr) clamp(326px,26vw,390px); min-height:0}
+.document {display:flex; flex-direction:column; min-width:0; min-height:0}
+nav {display:flex; flex:none; align-items:center; justify-content:center; gap:7px; padding:8px; background:white;
+  font-size:13px; color:#38506e; border-bottom:1px solid var(--line)}
+.icon,#fit {border-color:transparent; height:35px; padding:0 7px; border-radius:6px}
+#fit {min-width:75px; font-weight:500}
+#current {appearance:textfield; width:46px; line-height:28px; text-align:center; margin:0 5px;
+  border:1px solid #ccd7e7; border-radius:5px}
+#current::-webkit-inner-spin-button,#current::-webkit-outer-spin-button {appearance:none}
+.divider {height:22px; width:1px; background:var(--line); margin:0 10px}
+#reader {flex:auto; min-height:0; background:#e7ecf3; overflow:auto; padding:24px; overscroll-behavior:contain}
+#reader:focus-visible {outline-offset:-3px}
+#pages {width:min(100%,850px); margin:auto; display:grid; gap:25px}
+.page {background:white; box-shadow:0 2px 9px #1b355127, 0 0 0 1px #283c551a;
+  position:relative; width:100%; display:grid; place-items:center; color:var(--muted)}
+.page>img {position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none}
+.page:not(.ready) .field {display:none}
+.field {display:flex; position:absolute; padding:0; gap:0; background:#ffedabed; border:0; box-shadow:inset 0 0 0 1.5px #c88700;
+  border-radius:3px; color:#633c06; container-type:size; overflow:hidden; line-height:1}
+.field:enabled:hover,.field.active {color:#352002; background:#ffe782; outline:2px solid #d09200; outline-offset:1px}
+.field:focus-visible {outline:3px solid #2059d8; outline-offset:2px}
+.field span {font-size:min(18px,45cqh,13cqw); white-space:nowrap; pointer-events:none}
+/* A 22 pt date field starts at 14 pt. Width caps a long or narrow date. */
+.field.date span {font-size:min(63.63636cqh,20.7cqw); font-weight:400; font-family:"Times New Roman",Times,serif}
+.field svg {width:min(18px,16cqw,55cqh); height:auto; margin-right:3cqw; pointer-events:none}
+.field.done,.field.done:hover {color:#172340; background:#edfcf4ac; box-shadow:inset 0 0 0 1px #1f9164; outline:none}
+.field.done:focus-visible {outline:2px solid var(--green)}
+.field.done img {width:96%; height:90%; object-fit:contain; pointer-events:none}
+#rail {min-height:0; border-left:1px solid var(--line); background:white; overflow:auto}
+#details {display:flex; flex-direction:column; height:100%; min-height:min(530px,100%); padding:22px 24px}
+#signer {display:flex; flex-direction:column; overflow-wrap:anywhere; padding-bottom:17px; border-bottom:1px solid var(--line)}
+#identity {color:#526580; font-size:12px; margin-bottom:3px}
+#name {font-size:16px; font-weight:600}
+#pending {flex:auto; display:flex; flex-direction:column; min-height:380px}
+#progress {padding:20px 0 12px}
+#progress p {margin:9px 0 18px; font-size:14px}
+.progressText {display:flex; align-items:center; gap:8px; justify-content:space-between; font-size:13px}
+#amount {color:var(--blue); font-weight:600}
+progress {width:100%; display:block; margin-top:9px; height:5px; appearance:none; border:none; border-radius:5px;
+  background:#e7edf6; color:var(--blue); overflow:hidden}
+progress::-webkit-progress-bar {background:#e7edf6}
+progress::-webkit-progress-value {background:var(--blue)}
+progress::-moz-progress-bar {background:var(--blue)}
+#fields {flex:1 1 auto; display:flex; flex-direction:column; gap:4px; padding:4px; margin:0 -4px; min-height:66px; overflow:auto}
+.entry {border-color:transparent; padding:11px 12px; justify-content:start; align-items:center; text-align:left; gap:12px;
+  flex:none; font-weight:600; color:#233855; font-size:14px}
+.entry.active {background:var(--pale); border-color:#bbd3ff; color:#1946ae}
+.entry svg {color:#526580}
+.entry.active svg {color:var(--blue)}
+.entry small {margin-left:auto; font-size:12px; color:var(--muted); font-weight:400}
+.entry.done svg,.entry.done {color:var(--green)}
+#actions {display:grid; gap:14px; padding-top:14px}
+#summary {display:grid; grid-template-columns:minmax(0,1fr) auto; background:#f5f8fd; border:1px solid var(--line);
+  padding:10px 12px; gap:12px; border-radius:8px}
+#summary>div {min-width:0; display:grid; grid-template-rows:auto 39px; align-items:center; gap:4px}
+#summary span {font-size:12px; font-weight:600; color:var(--muted)}
+#reviewDates {border-left:1px solid var(--line); padding:0 3px 0 13px}
+#dateValue {font-size:14px; font-weight:600}
+#reviewInk {width:100%; height:36px; object-fit:contain; object-position:left center}
+.consent {cursor:pointer; display:flex; align-items:flex-start; font-size:13px; gap:9px}
+#consent {margin:2px 0; width:17px; height:17px; accent-color:var(--blue); flex:none}
+#privacy {font-size:12px; color:var(--muted)}
+#submit,#jump,#download,#refresh {width:100%; min-height:44px}
+#submit:disabled {background:#edf1f7; color:#51637e; opacity:1}
+#complete {padding-top:28px}
+.stamp {display:grid; place-items:center; background:#ddf7eb; color:var(--green)}
+.stamp svg {width:24px; height:24px}
+#alert:not(:empty) {margin-top:12px; padding:12px; color:#84251c; background:#fff4f1; border-radius:6px}
+dialog {color:var(--ink); padding:0; width:min(490px,calc(100% - 24px)); border:none; border-radius:15px; box-shadow:0 16px 48px #06193333}
+dialog::backdrop {background:#101e385e}
+dialog section {padding:23px 26px}
+.modalHead,#modes,.buttons {display:flex; align-items:center; gap:9px}
+.modalHead {justify-content:space-between}
+#which,#caution {font-size:13px; margin-top:5px}
+#fieldPrivacy {font-size:12px; margin-top:10px; color:var(--muted)}
+#modes {padding:3px; background:#f1f5fb; gap:2px; border-radius:8px; margin:18px 0}
+#modes button {flex:1; background:transparent; border-color:transparent; padding:7px 5px}
+#modes [aria-pressed=true] {background:white; color:var(--blue); box-shadow:0 1px 4px #24325122}
+dialog label {display:block; margin-bottom:7px; font-size:13px; font-weight:600}
+#fullName {width:100%; border:1px solid #a9b8cd; border-radius:7px; padding:10px 12px; font-size:16px}
+.paper {margin:12px 0; height:124px; border-radius:7px; border:1px dashed #abbfda; display:grid; place-items:center;
+  background:linear-gradient(white 76%,#d4dfed 76%,#d4dfed calc(76% + 1px),white calc(76% + 1px)); overflow:hidden}
+#preview {width:90%; height:78px; object-fit:contain; min-width:0}
+#drawn .paper {height:auto}
+#pad {width:100%; height:auto; display:block; touch-action:none; cursor:crosshair}
+#clear,#remove {border:0; padding:6px; color:var(--blue); font-size:13px}
+#remove {margin-right:auto; color:#a12822}
+.buttons {margin-top:21px; justify-content:flex-end}
+@media (min-width:891px) and (max-height:815px) {
+  #details {padding:15px 20px}
+  #signer {padding-bottom:10px}
+  #progress {padding:12px 0 6px}
+  #progress p {margin:5px 0 10px}
+  #actions {gap:10px; padding-top:10px}
+  .entry {padding:8px 10px}
+}
+@media (max-width:890px) {
+  header {min-height:59px; padding:9px 14px; gap:12px}
+  #logo {width:85px; height:31px}
+  #heading {padding-left:12px}
+  #title {font-size:14px}
+  #from {font-size:12px}
+  .private {display:none}
+  #exit {margin-left:auto; padding:6px 10px; font-size:13px}
+  #workspace {grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto}
+  #workspace.expanded {grid-template-rows:0 minmax(0,1fr)}
+  #workspace.expanded:not(.completed) .document {visibility:hidden; overflow:hidden}
+  #workspace.completed.expanded {grid-template-rows:minmax(0,1fr) min(64dvh,358px)}
+  #rail {border-top:1px solid var(--line); border-left:none; display:flex; flex-direction:column; padding-bottom:env(safe-area-inset-bottom)}
+  #mobile:not([hidden]) {position:relative; display:flex!important; align-items:center; gap:10px; padding:9px 14px; flex:none}
+  #mobileBar {height:3px; width:100%; margin:0; position:absolute; top:0; left:0}
+  #toggle {padding:3px 0; justify-content:start; flex:1; font-size:13px; border:none; min-height:44px}
+  .mobileLabel {display:flex; flex-direction:column; align-items:flex-start; text-align:left}
+  #mobileHint {font-size:12px; font-weight:400; color:var(--muted)}
+  #advance {min-height:44px; min-width:122px}
+  #toggle[aria-expanded=true] svg {transform:rotate(180deg)}
+  #details {display:none; height:auto; min-height:0; padding:0 18px 20px; overflow:auto}
+  .expanded #details {display:flex; flex:auto}
+  #signer {padding:10px 0; border-top:1px solid var(--line); flex:none}
+  #name {font-size:15px}
+  #progress {padding:12px 0 8px}
+  #progress p {font-size:13px; margin:4px 0 8px}
+  #reader {padding:10px}
+  nav {padding:6px 5px; gap:3px}
+  .divider {margin:0 4px}
+  #current {width:40px; margin:0 2px}
+  #fit {min-width:64px}
+  #fields {min-height:100px}
+  .entry {padding:8px 10px; min-height:44px}
+  #actions {gap:10px}
+  #pending {min-height:475px}
+  #complete {padding-top:16px}
+  #complete .stamp {margin-bottom:10px}
+  #complete #download,#complete #refresh {display:none}
+  #current {font-size:16px}
+  #consent {width:20px; height:20px}
+  .consent {font-size:14px}
+  dialog {max-height:calc(100dvh - 20px); overflow:auto; overscroll-behavior:contain}
+  #modes button,.buttons button,#clear,#cancelX {min-height:44px}
+  #cancelX {width:44px}
+  .paper {height:108px}
+}
+@media (max-width:440px) {
+  #logo {width:69px; height:27px}
+  header {gap:7px; padding:8px}
+  #heading {padding-left:8px}
+  nav {font-size:12px; gap:0}
+  .icon {padding:0 5px}
+  #fit {min-width:58px}
+  dialog section {padding:18px}
+  .buttons {gap:5px; flex-wrap:wrap}
+  .buttons button {padding:9px; font-size:13px}
+}
+@media (max-width:360px) {
+  #mobile:not([hidden]) {gap:6px; padding:8px}
+  #advance {padding:8px 9px; font-size:13px; min-width:105px}
+  #toggle {gap:4px}
+  #details {padding:0 12px 15px}
+  #mobileHint {font-size:11px}
+  h1,h2 {font-size:20px}
+}
+@media (forced-colors:active) {
+  .field {border:2px solid Highlight}
+  .entry.active {outline:2px solid Highlight}
+}

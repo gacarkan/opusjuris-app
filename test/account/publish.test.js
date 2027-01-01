@@ -26,7 +26,7 @@ const FILES = files();
 const top = () => (FILES ? [...new Set(FILES.map((f) => f.split("/")[0]))] : fs.readdirSync(ROOT).filter((n) => n !== ".git")).sort();
 
 test("the site that is published is these entries, and no other", () => {
-  assert.deepStrictEqual([...PUBLISH].sort(), ["CNAME", "agreement", "app.js", "assets", "config.js", "connect", "index.html", "join", "member", "open", "word"]);
+  assert.deepStrictEqual([...PUBLISH].sort(), ["CNAME", "agreement", "app.js", "assets", "config.js", "connect", "index.html", "join", "member", "open", "sign", "word"]);
   assert.deepStrictEqual([...HOLD].sort(), ["README.md", "_config.yml", "installer", "scripts", "test"]);
   // GitHub's own page build publishes the branch as well as the workflow: _config.yml tells it to leave the same entries out
   const cfg = fs.readFileSync(path.join(ROOT, "_config.yml"), "utf8");

@@ -32,7 +32,8 @@ async function portal(t, { rejectCreate = false, legacy = false, editable = !leg
     sessionStorage.setItem("oj-account-ref", "TEST");
     window.BILLING_CONFIG = { apiBase: location.origin };
     const getSession = async () => ({ data: { session: { access_token: "test-session" } } });
-    window.supabase = { createClient: () => ({ auth: { getSession } }) };
+    const signOut = async ({ scope }) => { window.signedOut = scope; };
+    window.supabase = { createClient: () => ({ auth: { getSession, signOut } }) };
   });
   // Serve only the local page, local script and synthetic responses. Block third-party requests.
   const requests = [];
@@ -93,6 +94,27 @@ async function portal(t, { rejectCreate = false, legacy = false, editable = !leg
   }
   return { page, requests, calls, errors };
 }
+
+test("A new Viewer restriction clears the signed-in portal, including previously shown secrets", async t => {
+  const { page, errors } = await portal(t);
+  await page.evaluate(() => {
+    document.getElementById("tok-value").textContent = "previous";
+    document.getElementById("tok-copy").dataset.copy = "previous";
+  });
+  await page.route("**/api/dev/api-token-create", route => route.fulfill({
+    status: 403, json: {ok:false, code:"mini_only", error:"Use Opus Juris Mini."}
+  }));
+  await page.click("#api-create");
+  await page.locator("#signin-err").filter({hasText:"Use Opus Juris Mini."}).waitFor();
+  assert.equal(await page.locator("#app").isVisible(), false);
+  assert.equal(await page.evaluate(() => window.signedOut), "local");
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("oj-account-ref")), null);
+  assert.equal(await page.locator("#tok-value").textContent(), "");
+  assert.equal(await page.locator("#tok-copy").getAttribute("data-copy"), null);
+  assert.equal(await page.locator("#tok-list").textContent(), "");
+  assert.equal(await page.locator("#api-value").textContent(), "");
+  assert.deepEqual(errors, []);
+});
 
 test("Developer creates a read-only intranet token, clears the secret and revokes only that token", async t => {
   const { page, requests, calls, errors } = await portal(t);

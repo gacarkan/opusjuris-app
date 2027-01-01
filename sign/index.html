@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; connect-src https://api.opusjuris.com; img-src 'self' data: blob:; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <title>Review and sign · Opus Juris</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="sign.css">
+  <link rel="stylesheet" href="allura.css">
+  <script defer src="sign.js"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+  <symbol id="pen" viewBox="0 0 24 24"><path d="m4 16 12-12q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4M4 16l4 4m5 1h8"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-14 4h.1m4 0h.1m4 0h.1M7 17h.1m4 0h.1"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+</svg>
+<header>
+  <img id="logo" src="../assets/logo.png" alt="Opus Juris">
+  <div id="heading" hidden><strong id="title"></strong><span id="from"></span></div>
+  <div class="private"><svg aria-hidden="true"><use href="#lock"/></svg>Private invitation</div>
+  <button id="exit" hidden>Close</button>
+</header>
+
+<noscript>Enable JavaScript, then open the original invitation in this browser.</noscript>
+<section id="state" aria-live="polite">
+  <div>
+    <svg aria-hidden="true"><use href="#lock"/></svg>
+    <h1 id="headline" tabindex="-1">Opening your invitation…</h1>
+    <p id="reason">Checking your document with Opus Juris.</p>
+    <button class="primary" id="retry" hidden>Try again</button>
+  </div>
+</section>
+
+<main id="workspace" hidden>
+  <section class="document" aria-label="Document viewer">
+    <nav aria-label="Page and zoom controls">
+      <button class="icon" id="prev" title="Previous page" aria-label="Previous page"><svg><use href="#up"/></svg></button>
+      <label>Page <input id="current" aria-label="Page number" type="number" inputmode="numeric" min="1" value="1"> of <span id="count"></span></label>
+      <button class="icon" id="next" title="Next page" aria-label="Next page"><svg><use href="#down"/></svg></button>
+      <div class="divider"></div>
+      <button class="icon" id="smaller" title="Zoom out" aria-label="Zoom out"><svg><use href="#minus"/></svg></button>
+      <button id="fit" title="Reset zoom">Fit width</button>
+      <button class="icon" id="bigger" title="Zoom in" aria-label="Zoom in"><svg><use href="#plus"/></svg></button>
+    </nav>
+    <div id="reader" tabindex="0" aria-label="Scroll to review the document">
+      <div id="pages"></div>
+    </div>
+  </section>
+
+  <aside id="rail" aria-label="Signing details">
+    <span class="srOnly" id="announcement" role="status" aria-live="polite" aria-atomic="true"></span>
+    <div id="mobile">
+      <button id="toggle" aria-expanded="false" aria-controls="details">
+        <span class="mobileLabel"><span id="mobileStatus"></span><span id="mobileHint"></span></span>
+        <svg aria-hidden="true"><use href="#up"/></svg>
+      </button>
+      <button class="primary" id="advance">Next field</button>
+      <progress hidden id="mobileBar" value="0" max="1" aria-label="Required fields complete"></progress>
+    </div>
+    <div id="details">
+      <div id="signer">
+        <small id="identity">Signing as</small>
+        <strong id="name"></strong><span id="email"></span>
+      </div>
+      <div id="pending">
+        <div id="progress">
+          <h1 id="stepTitle" tabindex="-1" aria-describedby="instructions">Review and sign</h1>
+          <p id="instructions">Select each highlighted field in the document. Check the date before you submit.</p>
+          <div class="progressText"><strong>Required fields</strong><span id="amount"></span></div>
+          <progress id="bar" value="0" max="1" aria-label="Fields complete"></progress>
+        </div>
+        <div id="fields" role="group" aria-label="Your document fields"></div>
+        <div id="actions">
+          <button id="jump" class="primary">Next required field <svg aria-hidden="true"><use href="#right"/></svg></button>
+          <section id="summary" hidden aria-label="Review your signature and date">
+            <div>
+              <span id="signatureCount"></span>
+              <img id="reviewInk" alt="">
+            </div>
+            <div id="reviewDates">
+              <span id="dateCount"></span>
+              <strong id="dateValue"></strong>
+            </div>
+          </section>
+          <label class="consent"><input id="consent" type="checkbox" autocomplete="off" disabled>
+            <span>I agree to sign this document electronically. Selecting <b>Submit</b> applies my signature to the marked fields.</span>
+          </label>
+          <p id="privacy">Opus Juris records your IP address and the time you visit, apply or remove a field, and submit.</p>
+          <button class="primary" id="submit" disabled>Submit</button>
+        </div>
+      </div>
+      <div id="complete" hidden>
+        <div class="stamp"><svg><use href="#check"/></svg></div>
+        <h1 id="doneTitle" tabindex="-1" aria-describedby="doneInfo"></h1>
+        <p id="doneInfo"></p>
+        <button id="refresh" hidden>Check signing status</button>
+        <button class="primary" id="download"><svg aria-hidden="true"><use href="#save"/></svg>Download signed PDF</button>
+      </div>
+      <div id="alert" role="alert"></div>
+    </div>
+  </aside>
+</main>
+
+<dialog id="signature" aria-labelledby="sigTitle">
+  <section>
+    <div class="modalHead"><h2 id="sigTitle">Add your signature</h2>
+      <button class="icon" id="cancelX" aria-label="Close signature editor"><svg><use href="#close"/></svg></button>
+    </div>
+    <p id="which"></p>
+    <div id="modes" role="group" aria-label="Signature style">
+      <button id="type" aria-pressed="true">Type</button>
+      <button id="draw" aria-pressed="false">Draw</button>
+    </div>
+    <div id="typed">
+      <label for="fullName">Your signature</label>
+      <input id="fullName" maxlength="100" autocomplete="off" spellcheck="false" dir="auto">
+      <div class="paper"><img id="preview" alt="Your cursive signature" hidden></div>
+    </div>
+    <div id="drawn" hidden>
+      <label>Draw your signature below</label>
+      <div class="paper"><canvas id="pad" width="1200" height="360" aria-label="Draw with a mouse, pen or finger"></canvas></div>
+      <button id="clear">Clear drawing</button>
+    </div>
+    <p id="caution" role="status"></p>
+    <p id="fieldPrivacy">Opus Juris records your IP address and the time you visit, apply or remove a field, and submit.</p>
+    <div class="buttons">
+      <button id="remove">Remove</button>
+      <button id="cancel">Cancel</button>
+      <button class="primary" id="apply">Adopt signature</button>
+    </div>
+  </section>
+</dialog>
+</body>
+</html>
