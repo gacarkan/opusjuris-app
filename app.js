@@ -44,7 +44,9 @@
   const getRef = () => { try { return sessionStorage.getItem(REF_KEY) || ""; } catch (e) { return ""; } };
   const setRef = (v) => { try { v ? sessionStorage.setItem(REF_KEY, v) : sessionStorage.removeItem(REF_KEY); } catch (e) { /* private mode: the code is asked for again */ } };
 
+  let accountGeneration = 0;
   async function call(action, extra, authed) {
+    const generation = accountGeneration;
     const headers = { "Content-Type": "application/json" };
     if (authed) {
       const { data } = await sb.auth.getSession();
@@ -55,6 +57,21 @@
     try { res = await fetch(API + "/api/" + action, { method: "POST", headers, body: JSON.stringify(extra || {}) }); }
     catch (e) { throw new Error("The accounts service could not be reached. Try again in a moment."); }
     const j = await res.json().catch(() => ({}));
+    if (authed && generation !== accountGeneration) throw new Error("The account session has ended.");
+    if (res.status === 403 && j.code === "mini_only" && authed) {
+      // A previous administrative session no longer authorizes the current role.
+      accountGeneration++;
+      ref = "";
+      current = null;
+      setRef("");
+      Object.assign(devState, {loaded: false, tokens: [], url: "", asking: "", shown: ""});
+      $("tok-list").replaceChildren();
+      $("tok-made").classList.add("hidden");
+      $("tok-value").textContent = "";
+      delete $("tok-copy").dataset.copy;
+      showSignin(j.error);
+      try { await sb.auth.signOut({ scope: "local" }); } catch (_) { /* The server already denied access. */ }
+    }
     if (res.status === 401) throw new Error("expired");
     if (!res.ok || !j.ok) throw Object.assign(new Error(j.error || "Something went wrong. Please try again."), { status: res.status });
     return j;

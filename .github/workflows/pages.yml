@@ -39,7 +39,7 @@ jobs:
       - name: Gather the site
         env:
           # Served at app.opusjuris.com: the pages, their scripts and pictures, the Word pane, the agreements.
-          PUBLISH: CNAME index.html app.js config.js assets agreement connect join member open word
+          PUBLISH: CNAME index.html app.js config.js assets agreement connect join member open sign word
           # Kept out of the site: the read-me, the build scripts, the tests, the installer's sources.
           HOLD: README.md scripts test installer _config.yml
         run: |
