@@ -222,9 +222,35 @@
   }
 
   // ── the member's page ──
+  function showWordDownload(open) {
+    const allowed = !!(window.OJDownloads && W?.hasWord?.());
+    open = allowed && open;
+    $("dl-nav").classList.toggle("hidden", !allowed);
+    $("dl-account").setAttribute("aria-pressed", String(!open));
+    $("dl-word").setAttribute("aria-pressed", String(open));
+    $("member-home").classList.toggle("hidden", open);
+    $("member-download").classList.toggle("hidden", !open);
+    if (open) window.OJDownloads.show($("member-download"), sb, "word");
+    else window.OJDownloads?.clear();
+  }
+  $("dl-word").addEventListener("click", () => {
+    history.replaceState(null, "", location.pathname + "#download");
+    showWordDownload(true);
+  });
+  $("dl-account").addEventListener("click", () => {
+    history.replaceState(null, "", location.pathname);
+    showWordDownload(false);
+  });
+  $("member-home").addEventListener("click", e => {
+    if (e.target.closest("[data-word-download]")) {
+      $("dl-word").click();
+      $("dl-word").focus();
+    }
+  });
   let current = null, stripeJs = null, embedded = null, welcome = location.hash === "#welcome";
   function flash(kind, text) { const f = $("flash"); f.className = "banner " + kind; f.textContent = text; f.classList.toggle("hidden", !text); }
   function showSignin(msg) {
+    window.OJDownloads?.clear();
     $("account").classList.add("hidden");
     $("signin").classList.remove("hidden");
     showStart(msg);
@@ -300,6 +326,7 @@
     else if (["past_due", "unpaid", "incomplete"].includes(j.status)) flash("warn", j.standing);
     if (j.blocked) showBlocked(j);
     if (W) W.draw(j);
+    showWordDownload(location.hash === "#download");
   }
 
   // Suspended or ended for a breach of the agreement (scraping): said at the top of the page, on the

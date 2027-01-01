@@ -29,6 +29,7 @@
   // What rides in the tab for a staff session instead of a firm code (a
   // firm code is letters, digits and dashes, so this can never be one).
   const OWNER_REF = "@staff";
+  const SEAT_PREFIX = "@seat/";
   // This browser's random id for the company screen: the server emails the
   // owner the first time it sees one. Kept for good when storage allows,
   // for the tab when it does not.
@@ -86,6 +87,7 @@
 
   // ── sign in ──
   function showSignin(msg) {
+    window.OJDownloads?.clear();
     resetApiTokens();
     $("app").classList.add("hidden");
     $("signin").classList.remove("hidden");
@@ -100,8 +102,9 @@
     $("send").disabled = true;
     try {
       // the server says whether this pair is staff (the staff code and an owner's email)
-      const j = await call("request-code", { ref: pending.ref, email: pending.email }, false);
+      const j = await call("request-code", { ref: pending.ref, email: pending.email, allow_download_seat: true }, false);
       pending.staff = !!j.staff;
+      pending.seat = j.download_seat === true;
       $("sent-to").textContent = pending.email;
       $("form-ref").classList.add("hidden");
       $("form-code").classList.remove("hidden");
@@ -161,7 +164,7 @@
     verifying = false;
     $("verify").textContent = "Sign in";
     if (error || !data || !data.session) { $("signin-err").textContent = "That code is wrong or has expired. Check it, or ask for a new one."; clearCode(); focusBox(0); return; }
-    ref = pending.staff ? OWNER_REF : pending.ref;
+    ref = pending.staff ? OWNER_REF : pending.seat ? SEAT_PREFIX + pending.ref : pending.ref;
     setRef(ref);
     enter();
   }
@@ -184,6 +187,8 @@
     const hs = [18, 30, 22, 46, 38, 26, 60, 44, 32, 52, 70, 48, 36, 58, 42, 28, 64, 50, 34, 56, 72, 40, 30, 62, 46, 38, 54, 44, 26, 48];
     $("chart").innerHTML = '<div class="skel-chart">' + hs.map((p) => '<i style="height:' + p + '%"></i>').join("") + '</div><div class="axis"><span class="skel" style="width:52px"></span><span class="skel" style="width:52px"></span></div>';
     $("chart-range").innerHTML = '<span class="skel" style="width:150px;height:30px;border-radius:8px"></span>'; $("chart-view").innerHTML = '<span class="skel" style="width:64px;height:30px;border-radius:8px"></span>';
+    $("bd-search").value = ""; $("other-total").textContent = ""; $("other-list").innerHTML = lines(4);
+    $("chart-coverage").textContent = "";
     $("bd-list").innerHTML = lines(4); $("bd-tabs").innerHTML = ""; $("bd-sub").textContent = ""; $("tokens-warn").textContent = "";
     closeEmbedded();
     payState.wire = undefined;
@@ -193,9 +198,28 @@
   }
   async function enter() {
     if (ref === OWNER_REF) return enterOwner();
+    if (ref.startsWith(SEAT_PREFIX)) {
+      try {
+        // A download-only session never needs the firm's finances or keys.
+        const seat = await call("download-seat", { ref: ref.slice(SEAT_PREFIX.length) }, true);
+        $("signin").classList.add("hidden");
+        $("app").classList.remove("hidden");
+        showFirm();
+        $("me").textContent = seat.email;
+        $("firm").textContent = seat.firm_name;
+        document.querySelectorAll("#nav-firm .nav-item").forEach(b => b.classList.toggle("hidden", b.dataset.tab !== "download"));
+        showTab("download");
+      } catch (err) {
+        if (await expiredOut(err)) return;
+        setRef("");
+        showSignin(err.message);
+      }
+      return;
+    }
     $("signin").classList.add("hidden");
     $("app").classList.remove("hidden");
     showFirm();
+    document.querySelectorAll("#nav-firm .nav-item").forEach(b => b.classList.toggle("hidden", b.dataset.tab === "download"));
     devState.loaded = false;
     showTab(location.hash.slice(1));
     if (!current) skeleton();
@@ -218,6 +242,8 @@
     const previousAdmin = current?.account?.admin_email;
     current = j;
     render(j);
+    document.querySelector('#nav-firm [data-tab="download"]').classList.remove("hidden");
+    if (!$("tab-download").classList.contains("hidden")) openDownloads();
     // A direct link to Developer starts the token list and overview in
     // parallel. Update issuer-only actions if the list arrived first.
     if (previousAdmin !== j.account.admin_email && apiTokens.open && apiTokens.items.length) {
@@ -250,9 +276,16 @@
     $("st-tokens-s").textContent = onTokens ? "of " + tokens(tk.granted) : "Not on tokens";
     $("st-seats").textContent = s ? String(s.used) : "n/a";
     $("st-seats-s").textContent = s && s.seats ? "of " + s.seats + " included" : "in use";
-    chartState.since = since;
+    // Chart days are ledger dates (UTC), even if the user's local grant date differs.
+    chartState.since = since ? String(mo.window_start).slice(0, 10) : null;
+    chartState.recent = mo?.by_day || [];
+    chartState.failed = u.series_complete === false || !Array.isArray(u.series);
+    chartState.meterFrom = String(mo?.window_start || mo?.start || "").slice(0, 10);
+    chartState.partial = !mo || !Array.isArray(u.series) || u.series_complete === false ||
+      (u.series_complete == null && u.series.length >= 1000);
+    chartState.noMeter = !mo;
     renderChart(u.series || []);
-    renderBreakdown(mo, periodText);
+    renderBreakdown(mo, periodText, u.series || []);
     $("tokens-warn").textContent = onTokens && Number(tk.left) <= 0 ? "No tokens left: drafting, analysis and chat are paused until more tokens are added." : "";
     // the summary: the amount, the terms, what comes next
     const price = p ? (p.discounted ? p.bank_monthly_usd : p.monthly_usd) : null;
@@ -299,28 +332,103 @@
       return "<tr><td>" + esc(i.number || "Invoice") + '</td><td class="hide-sm">' + esc(day(i.created)) + '</td><td><span class="tag ' + esc(i.status) + '">' + esc(label(i.status)) + '</span></td><td class="num">' + esc(money(amt, i.currency)) + '</td><td class="num">' + act + "</td></tr>";
     }).join("") + "</tbody></table>" : (p ? "Your first invoice appears here on " + dateText(p.starts_on) + "." : "Your invoices appear here once your plan starts.");
   }
-  // Where the usage went: one list at a time, cases or people, each row a
-  // name, a bar for its share and the amount.
-  const bdState = { tab: "case" };
-  function renderBreakdown(mo, periodText) {
-    bdState.mo = mo; bdState.period = periodText;
+  // Keep the full list in one keyboard-scrollable panel. Searching the list
+  // must not change the billing period, chart, total, or uncategorized work.
+  const bdState = { tab: "case", mo: null, period: "" };
+  const featureNames = {
+    "first-draft-analyze": "First Draft analysis", "auto-draft-run": "Automated drafting",
+    "memo-analyze": "Memo analysis", "custom-chat-mcp": "Research chat via MCP",
+    "snippet-analyze": "Snippet analysis", "custom-chat-stream": "Research chat",
+    "custom-chat-route": "Research request routing", "library-read-mcp": "Library reads via MCP",
+    "ai-revise-request": "Document revisions", "courtlistener-verify": "Citation verification",
+    "transcript-qa": "Transcript questions", "opinion-chat-stream": "Opinion research",
+    "case-motions-analyze": "Motion analysis", "case-import-analyze": "Case import analysis"
+  };
+  function usageBar(name, value, max, detail) {
+    const width = max > 0 && value > 0 ? Math.max(1, Math.round(100 * value / max)) : 0;
+    return '<div class="brow"><span class="n" title="' + esc(name) + '">' + esc(name) + '</span>' +
+      '<span class="a">' + esc(usd(value)) + '</span>' +
+      (detail ? '<span class="more">' + esc(detail) + '</span>' : "") +
+      '<span class="t"><i style="width:' + width + '%"></i></span></div>';
+  }
+  function otherRows(mo, series) {
+    if (Array.isArray(mo.other_work)) return mo.other_work;
+    // Older APIs include detail only for part of the period. Never scale
+    // these rows up to the meter total or mix case work into this panel.
+    const start = String(mo.window_start || mo.start || "").slice(0, 10);
+    const groups = new Map();
+    for (const r of series) {
+      if (r.case_ref !== "other" || r.day < start) continue;
+      const feature = r.feature === "other" ? "" : r.feature;
+      const model = feature ? "" : r.model;
+      const key = JSON.stringify([feature, model]);
+      const entry = groups.get(key) || { feature, model, usd: 0, calls: 0 };
+      entry.usd += Number(r.usd) || 0;
+      entry.calls += Number(r.calls) || 0;
+      groups.set(key, entry);
+    }
+    return [...groups.values()].sort((a, b) => b.usd - a.usd);
+  }
+  function renderBreakdown(mo, periodText, series) {
+    bdState.mo = mo;
+    bdState.period = periodText;
+    $("bd-search").value = "";
+    $("bd-tabs").innerHTML = [["case", "Cases"], ["user", "People"]].map(([id, title]) =>
+      '<button type="button" class="seg" data-mode="' + id + '">' + title + '</button>').join("");
+    $("bd-tabs").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      bdState.tab = b.dataset.mode;
+      $("bd-search").value = "";
+      drawBreakdown();
+    }));
     drawBreakdown();
+    const other = (mo?.by_case || []).filter(r => !r.case_ref || r.case_ref === "other");
+    const total = other.reduce((s, r) => s + Number(r.usd || 0), 0);
+    $("other-total").textContent = mo ? usd(total) : "—";
+    const rows = mo && other.length ? otherRows(mo, series) : [];
+    const sum = rows.reduce((s, r) => s + Number(r.usd || 0), 0);
+    const gap = Math.round((total - sum) * 100);
+    const max = rows.reduce((s, r) => Math.max(s, Number(r.usd) || 0), Math.max(0, gap / 100));
+    const details = rows.map(r => {
+      const raw = String(r.feature || "");
+      const feature = Object.hasOwn(featureNames, raw) ? featureNames[raw] :
+        (raw && raw !== "other" ? raw.replace(/[_-]+/g, " ").replace(/^./, c => c.toUpperCase()) :
+        "Unlabeled activity" + (r.model && r.model !== "other" ? " · " + r.model : ""));
+      const count = Number(r.calls || 0);
+      return usageBar(feature, Number(r.usd) || 0, max, count.toLocaleString("en-US") + (count === 1 ? " request" : " requests"));
+    });
+    if (gap > Math.ceil(rows.length / 2)) {
+      details.push(usageBar("No further detail available", gap / 100, Math.max(max, gap / 100), "The server returned only part of the activity."));
+    }
+    $("other-list").innerHTML = !mo ? '<div class="empty">Usage unavailable.</div>' :
+      gap < -Math.ceil(rows.length / 2) ? '<div class="empty">The detail has changed. Refresh to load the latest breakdown.</div>' :
+      details.join("") || '<div class="empty">No other work in this period.</div>';
+    $("other-list").scrollTop = 0;
   }
   function drawBreakdown() {
-    const mo = bdState.mo || {};
-    const who = (x) => { if (x.name && x.name !== x.email) return x.name; const local = String(x.email || "").split("@")[0]; return local ? local.charAt(0).toUpperCase() + local.slice(1) : "Unknown"; };
-    const rows = bdState.tab === "case"
-      ? ((mo.by_case) || []).map((c) => ({ n: c.case_ref === "other" ? "Other work" : "Case " + c.case_ref, v: Number(c.usd) || 0 }))
-      : ((mo.by_user) || []).map((x) => ({ n: who(x), v: Number(x.usd) || 0 }));
-    const sum = rows.reduce((s, r) => s + r.v, 0), max = Math.max(...rows.map((r) => r.v), 0);
-    const top = rows.slice(0, 6), rest = rows.slice(6);
-    $("bd-tabs").innerHTML = [["case", "Cases"], ["user", "People"]].map((t) => '<button type="button" class="seg' + (bdState.tab === t[0] ? " on" : "") + '" data-tab="' + t[0] + '">' + t[1] + "</button>").join("");
-    $("bd-tabs").querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { bdState.tab = b.dataset.tab; drawBreakdown(); }));
-    $("bd-sub").textContent = rows.length ? (bdState.tab === "case" ? "By case, " : "By person, ") + bdState.period + "." : "";
-    $("bd-list").innerHTML = top.length ? top.map((r) => '<div class="brow"><span class="n">' + esc(r.n) + '</span><span class="a">' + esc(usd(r.v)) + '</span><span class="t"><i style="width:' + (max > 0 ? Math.max(1, Math.round(r.v / max * 100)) : 0) + '%"></i></span></div>').join("")
-      + (rest.length ? '<div class="brow"><span class="n more">' + rest.length + (bdState.tab === "case" ? " more cases" : " more people") + '</span><span class="a more">' + esc(usd(rest.reduce((s, r) => s + r.v, 0))) + "</span></div>" : "")
-      : '<div class="empty">Nothing yet.</div>';
+    const mo = bdState.mo;
+    const cases = bdState.tab === "case";
+    const box = $("bd-search");
+    box.placeholder = cases ? "Search by case number or client" : "Search people";
+    box.setAttribute("aria-label", box.placeholder);
+    $("bd-tabs").querySelectorAll("button").forEach(b => {
+      b.classList.toggle("on", b.dataset.mode === bdState.tab);
+      b.setAttribute("aria-pressed", String(b.dataset.mode === bdState.tab));
+    });
+    const needle = box.value.trim().toLowerCase();
+    const rows = cases ? (mo?.by_case || []).filter(c => c.case_ref && c.case_ref !== "other")
+      .map(c => ({ name: "Case " + c.case_ref + (c.client_name ? " · " + c.client_name : ""), usd: Number(c.usd) || 0 })) :
+      (mo?.by_user || []).map(r => ({ name: r.name || r.email || "Unknown", usd: Number(r.usd) || 0 }));
+    const matches = rows.filter(r => r.name.toLowerCase().includes(needle));
+    const max = rows.reduce((s, r) => Math.max(s, r.usd), 0);
+    const count = (needle ? matches.length + " of " : "") + rows.length;
+    $("bd-sub").textContent = mo ? count + (cases ? (rows.length === 1 ? " case" : " cases") : (rows.length === 1 ? " person" : " people")) +
+      (cases && !mo.case_list_complete ? " with usage" : "") + " · " + bdState.period : "Usage unavailable";
+    $("bd-list").innerHTML = matches.map(r => usageBar(r.name, r.usd, max)).join("") ||
+      '<div class="empty">' + (!mo ? "Usage unavailable." : needle ? "No matches. Try another search." : "No usage in this period.") + '</div>';
+    $("bd-list").scrollTop = 0;
   }
+  $("bd-search").addEventListener("input", drawBreakdown);
+
   // The usage chart: one colour, dollar gridlines, date ticks, rounded bars,
   // a tooltip that follows the pointer, and a table as the other view.
   const chartState = { range: 30, view: "chart", series: [] };
@@ -338,9 +446,29 @@
   function chartDays() {
     const st = chartState, byDay = {};
     for (const r of st.series) { const d = String(r.day).slice(0, 10); byDay[d] = (byDay[d] || 0) + (Number(r.usd) || 0); }
+    // Old API versions can truncate the series at the first 1,000 rows.
+    // Replace overlapping days with the independent meter, do not add them.
+    const cutoff = new Date();
+    cutoff.setUTCDate(cutoff.getUTCDate() - 30);
+    const from = cutoff.toISOString().slice(0, 10);
+    const last = Object.keys(byDay).sort().pop();
+    const complete = new Set();
+    for (const row of st.recent || []) {
+      const day = String(row.day).slice(0, 10);
+      byDay[day] = Number(row.usd) || 0;
+      complete.add(day);
+    }
     const days = [];
-    // days before the tokens began are not charged and show as empty
-    for (let k = st.range - 1; k >= 0; k--) { const d = new Date(); d.setDate(d.getDate() - k); const key = d.toISOString().slice(0, 10); days.push({ key, v: st.since && key < st.since ? 0 : (byDay[key] || 0) }); }
+    for (let k = st.range - 1; k >= 0; k--) {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() - k);
+      const key = d.toISOString().slice(0, 10);
+      const before = st.since && key < st.since;
+      const coveredByMeter = key >= from && st.meterFrom && key >= st.meterFrom;
+      const missing = st.noMeter || (st.partial && !before && !complete.has(key) && !coveredByMeter &&
+        (st.failed || !last || key >= last));
+      days.push({ key, v: before || missing ? 0 : (byDay[key] || 0), missing });
+    }
     return days;
   }
   // a round step for the gridlines: 1, 2 or 5 times a power of ten
@@ -351,10 +479,12 @@
   }
   function drawChart() {
     const el = $("chart"), st = chartState, days = chartDays();
+    const partial = days.some(d => d.missing);
+    $("chart-coverage").textContent = partial ? "Some daily details are unavailable. The usage total above comes directly from the billing meter." : "";
     if (st.view === "table") {
-      const rows = days.slice().reverse().filter((d) => d.v > 0);
+      const rows = days.slice().reverse().filter((d) => d.v > 0 || d.missing);
       const total = days.reduce((s, d) => s + d.v, 0);
-      el.innerHTML = rows.length ? "<table><thead><tr><th>Day</th><th class=\"num\">Usage</th></tr></thead><tbody>" + rows.map((d) => "<tr><td>" + esc(dateText(d.key)) + '</td><td class="num">' + esc(usd(d.v)) + "</td></tr>").join("") + '<tr><td><b>' + (st.since && days[0].key < st.since ? "Total since " + dateText(st.since) : "Total, " + st.range + " days") + '</b></td><td class="num"><b>' + esc(usd(total)) + "</b></td></tr></tbody></table>" : '<div class="empty">No usage in the last ' + st.range + " days.</div>";
+      el.innerHTML = rows.length ? "<table><thead><tr><th>Day</th><th class=\"num\">Usage</th></tr></thead><tbody>" + rows.map((d) => "<tr><td>" + esc(dateText(d.key)) + '</td><td class="num">' + (d.missing ? 'Unavailable' : esc(usd(d.v))) + "</td></tr>").join("") + '<tr><td><b>' + (partial ? "Available days" : st.since && days[0].key < st.since ? "Total since " + dateText(st.since) : "Total, " + st.range + " days") + '</b></td><td class="num"><b>' + esc(usd(total)) + "</b></td></tr></tbody></table>" : '<div class="empty">No usage in the last ' + st.range + " days.</div>";
       return;
     }
     const W = Math.max(320, el.clientWidth || 640), H = 240, L = 44, R = 8, T = 10, B = 26;
@@ -374,10 +504,10 @@
       const x = L + n * slot + (slot - bw) / 2, hgt = d.v > 0 ? Math.max(2, (d.v / top) * ih) : 0;
       if (hgt) bars += '<rect class="cbar" data-i="' + n + '" x="' + x.toFixed(1) + '" y="' + (T + ih - hgt).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hgt.toFixed(1) + '" rx="3"/>';
     });
-    const every = days.length > 60 ? 15 : days.length > 14 ? 5 : 1;
+    const every = Math.ceil(days.length / Math.max(2, Math.floor(iw / 62)));
     let xl = "";
-    days.forEach((d, n) => { if (n % every === 0 || n === days.length - 1) xl += '<text class="xlab" x="' + (L + n * slot + slot / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(new Date(d.key + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })) + "</text>"; });
-    el.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" aria-label="Usage by day">' + g + bars + xl + "</svg>" + (max > 0 ? "" : '<div class="empty" style="position:absolute;inset:0;display:grid;place-items:center">No usage in the last ' + st.range + " days.</div>");
+    days.forEach((d, n) => { if ((n % every === 0 && days.length - 1 - n >= every * .65) || n === days.length - 1) xl += '<text class="xlab" x="' + (L + n * slot + slot / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (n === days.length - 1 ? "end" : "middle") + '">' + esc(new Date(d.key + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })) + "</text>"; });
+    el.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" aria-label="Usage by day">' + g + bars + xl + "</svg>" + (max > 0 || partial ? "" : '<div class="empty" style="position:absolute;inset:0;display:grid;place-items:center">No usage in the last ' + st.range + " days.</div>");
     const svg = el.querySelector("svg");
     const tip = document.createElement("div"); tip.className = "tip"; tip.style.opacity = "0"; el.appendChild(tip);
     const band = document.createElementNS("http://www.w3.org/2000/svg", "rect");
@@ -386,7 +516,7 @@
     let cur = -1;
     const place = (n) => {
       const d = days[n];
-      tip.innerHTML = "<b>" + esc(usd(d.v)) + "</b>" + esc(dateText(d.key));
+      tip.innerHTML = "<b>" + (d.missing ? "Details unavailable" : esc(usd(d.v))) + "</b>" + esc(dateText(d.key));
       tip.style.left = (L + n * slot + slot / 2) + "px";
       tip.style.top = (d.v > 0 ? y(d.v) : T + ih) + "px";
       tip.style.opacity = "1";
@@ -549,9 +679,15 @@
 
   // ── the owner's screen: every account and its terms ──
   // Usage, Billing or Developer, kept in the address (#billing, #developer) so a refresh stays put
-  const TABS = ["usage", "billing", "developer"];
+  const TABS = ["usage", "billing", "developer", "download"];
+  function openDownloads() {
+    const code = ref.startsWith(SEAT_PREFIX) ? ref.slice(SEAT_PREFIX.length) : ref;
+    window.OJDownloads?.show($("tab-download"), sb, "firm", code);
+  }
   function showTab(name) {
-    const tab = TABS.includes(name) ? name : "usage";
+    const tab = ref.startsWith(SEAT_PREFIX) ? "download" : TABS.includes(name) ? name : "usage";
+    if (tab === "download" && (current || ref.startsWith(SEAT_PREFIX))) openDownloads();
+    else window.OJDownloads?.clear();
     for (const t of TABS) $("tab-" + t).classList.toggle("hidden", t !== tab);
     document.querySelectorAll("#nav-firm .nav-item").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
     const want = tab === "usage" ? "" : "#" + tab;

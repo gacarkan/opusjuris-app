@@ -8,6 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="member.css?v=8">
+<link rel="stylesheet" href="../downloads.css?v=1">
 </head>
 <body data-page="member">
 <main class="center hidden" id="signin">
@@ -15,7 +16,7 @@
   <section class="box">
     <form id="form-start" novalidate>
       <h1>Sign in</h1>
-      <p>Your Opus Juris MCP membership.</p>
+      <p>Your Opus Juris Word or MCP account.</p>
       <div class="field">
         <label for="email">Email</label>
         <input id="email" type="email" autocomplete="email" inputmode="email" required>
@@ -40,7 +41,11 @@
     <a class="brand" href="https://opusjuris.com" aria-label="Opus Juris"><picture><source srcset="../assets/logo-dark.png" media="(prefers-color-scheme: dark)"><img src="../assets/logo.png" alt="Opus Juris"></picture></a>
     <div class="who"><span class="me"><b id="me-name"></b><span id="me-email"></span></span><button type="button" class="link muted" id="signout">Sign out</button></div>
   </header>
-  <div class="page">
+  <nav class="dl-nav hidden" id="dl-nav" aria-label="Sections">
+    <button type="button" id="dl-account" aria-controls="member-home" aria-pressed="true">Account</button>
+    <button type="button" id="dl-word" aria-controls="member-download" aria-pressed="false">Download</button>
+  </nav>
+  <div class="page" id="member-home">
     <h1>Your MCP membership</h1>
     <div id="flash" class="banner hidden" role="status"></div>
 
@@ -97,12 +102,14 @@
       <div id="invoices"><span class="skel line"></span></div>
     </section>
   </div>
+  <section class="page hidden" id="member-download" aria-label="Download"></section>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script src="https://js.stripe.com/v3/"></script>
 <script src="../config.js?v=3"></script>
 <script src="forms.js?v=8"></script>
-<script src="word.js?v=4"></script>
-<script src="member.js?v=8"></script>
+<script src="../downloads.js?v=1"></script>
+<script src="word.js?v=5"></script>
+<script src="member.js?v=9"></script>
 </body>
 </html>
