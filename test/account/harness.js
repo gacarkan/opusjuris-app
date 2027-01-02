@@ -4,7 +4,7 @@
 // open() gives a page to act on; shape() writes what a person would see of it, for comparing one page with another.
 const fs = require("node:fs");
 const path = require("node:path");
-const { JSDOM, VirtualConsole } = require("C:/dev/agnus-dei/node_modules/jsdom");
+const { JSDOM, VirtualConsole } = require(path.join(process.env.OPUS_APP_DIR || "C:/dev/agnus-dei", "node_modules", "jsdom"));
 
 const ROOT = path.join(__dirname, "..", "..");
 const BASE = path.join(__dirname, "baseline");

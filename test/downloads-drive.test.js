@@ -1,6 +1,6 @@
 "use strict";
-// The Download panel as it is now (downloads.js): it asks the accounts API for the releases an account may have
-// (/api/portal-installers) and fetches a chosen one through it (/api/download-installer). In jsdom: what a firm
+// The Download panel asks the installer service for releases and a signed part list.
+// It then reads only the exact Storage objects and checks the assembled hash. In jsdom: what a firm
 // account and a Word account are shown, that only the API's own answers become downloads, refusals, server faults,
 // no connection, an answer that is not JSON, an empty list, and names that come from outside. The sign-in service
 // and the back end are stood in for (portal-pages.js): no call leaves this machine.
@@ -8,7 +8,7 @@
 process.env.TZ = "UTC";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { openPanel, openAccounts, openMember, release, DRIVE, driveServer, exe, API } = require("./portal-pages.js");
+const { openPanel, openAccounts, openMember, release, DRIVE, driveServer, exe, PROJECT, PARTS } = require("./portal-pages.js");
 const { world, wordServer } = require("./account/word-server.js");
 
 const NONE = "No release available";
@@ -25,7 +25,7 @@ const TECHNICAL = /unexpected|json|syntax|token|undefined|null|object|typeerror|
 const plain = (h) => { const said = h.status(); assert.ok(OWN.has(said), "not the panel's own words: " + said); assert.equal(TECHNICAL.test(said), false, said); return said; };
 const HTML = "<!doctype html><html><title>502 Bad Gateway</title><body><h1>Bad Gateway</h1></body></html>";
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
-const listOf = (files, more) => (p) => (p === "/api/portal-installers" ? { json: Object.assign({ ok: true, files }, more || {}) } : null);
+const listOf = (files, more) => (p) => (p === "/functions/v1/portal-installers" ? { json: Object.assign({ ok: true, files }, more || {}) } : null);
 const names = (h) => h.buttons().map((b) => b.getAttribute("title"));
 const clean = (t, h) => t.after(() => { assert.deepEqual(h.seen.errors, []); assert.deepEqual(h.seen.other, []); assert.deepEqual(h.seen.feed, []); assert.deepEqual(h.seen.archive, []); assert.equal(h.seen.navigations, 0); h.close(); });
 const firm = (o) => openPanel(Object.assign({ account: "firm", server: driveServer(DRIVE("firm")), holdTimers: true }, o || {}));
@@ -36,14 +36,14 @@ test("a firm account is shown Desktop and Mini, each with its signed and its uns
   assert.deepEqual(h.cards(), {
     "Opus Juris Desktop": {
       Alpha: { badge: "Signed", version: "v4.5.14", info: "Dec 23, 2026 · 0.0 MB", file: "Opus-Juris-Setup-4.5.14.exe" },
-      Beta: { badge: "Unsigned", version: "v4.5.15", info: "Dec 31, 2026 · 0.0 MB", file: "Opus-Juris-Setup-4.5.15.exe" } },
+      Beta: { badge: "Unsigned", version: "v4.5.15", info: "Dec 21, 2026 · 0.0 MB", file: "Opus-Juris-Setup-4.5.15.exe" } },
     "Opus Juris Mini": {
       Alpha: { badge: "Signed", version: "v1.4.0", info: "Dec 23, 2026 · 0.0 MB", file: "Opus-Juris-Mini-Setup-1.4.0.exe" },
-      Beta: { badge: "Unsigned", version: "v1.4.1", info: "Dec 31, 2026 · 0.0 MB", file: "Opus-Juris-Mini-Setup-1.4.1.exe" } },
+      Beta: { badge: "Unsigned", version: "v1.4.1", info: "Dec 21, 2026 · 0.0 MB", file: "Opus-Juris-Mini-Setup-1.4.1.exe" } },
   });
   assert.equal(h.root.textContent.includes("Word"), false);
   assert.equal(h.status(), "");
-  assert.deepEqual(h.seen.calls.map((c) => [c[0], c[1]]), [["/api/portal-installers", { account: "firm", ref: "TEST" }]]);
+  assert.deepEqual(h.seen.calls.map((c) => [c[0], c[1]]), [["/functions/v1/portal-installers", { account: "firm", ref: "TEST" }]]);
 });
 
 test("a Word account is shown Word alone, and no firm code rides with its request", async (t) => {
@@ -80,7 +80,7 @@ test("the signed release is marked Signed and the unsigned one Unsigned, and a r
     assert.equal(cards[name].Beta.badge, "Unsigned");
   }
   h.all(".dl-line", h.root).forEach((line, i) => {
-    const signed = i % 2 === 0, badge = line.querySelector(".dl-badge");
+    const signed = i % 2 === 1, badge = line.querySelector(".dl-badge");
     assert.equal(h.text(badge), signed ? "Signed" : "Unsigned");
     assert.equal(badge.classList.contains(signed ? "dl-alpha" : "dl-beta"), true);
   });
@@ -99,12 +99,12 @@ test("the day is the release's day in UTC, the size is in megabytes, and the rel
 });
 
 // ── what the page asks, and what it keeps of the answer ──
-test("the list is asked once, of the accounts API alone, with the person's own sign-in and nothing a browser would add", async (t) => {
+test("the list is asked once, of the installer service alone, with the person's own sign-in and nothing a browser would add", async (t) => {
   const h = await firm({ session: { email: "robin@example.test" } }); clean(t, h);
   assert.equal(h.seen.calls.length, 1);
   const [path, body, auth, init] = h.seen.calls[0];
-  assert.equal(path, "/api/portal-installers");
-  assert.equal(API + path, "https://api.example.test/api/portal-installers");
+  assert.equal(path, "/functions/v1/portal-installers");
+  assert.equal(PROJECT + path, "https://zmoxcoasqqozqkopbbrk.supabase.co/functions/v1/portal-installers");
   assert.deepEqual(body, { account: "firm", ref: "TEST" });
   assert.equal(auth, "Bearer tok-robin@example.test");
   assert.deepEqual({ ...init.headers }, { Authorization: "Bearer tok-robin@example.test", "Content-Type": "application/json" });
@@ -173,14 +173,11 @@ test("never a download: an entry that is no release at all, and it takes nothing
   }
 });
 
-test("a revision in capitals is the same revision, and is sent back as the API gave it", async (t) => {
-  const f = release("desktop", "alpha", "4.5.14", { revision: "ABCDEF0123456789".repeat(4) });
-  const h = await firm({ server: driveServer([f]) }); clean(t, h);
-  assert.deepEqual(names(h), [f.name]);
-  h.click(h.buttons()[0]);
-  await h.settle();
-  assert.equal(h.seen.calls[1][1].revision, f.revision);
-  assert.equal(h.seen.saved.length, 1);
+test("a revision in capitals cannot be a release", async t => {
+  const f = release("desktop", "alpha", "4.5.14", {revision: "ABCDEF0123456789".repeat(4)});
+  const h = await firm({server: driveServer([f])}); clean(t,h);
+  assert.deepEqual(names(h), []);
+  assert.equal(h.status(), PARTIAL);
 });
 
 test("choosing a release fetches it through the API by its revision and saves it under the list's own file name", async (t) => {
@@ -190,12 +187,18 @@ test("choosing a release fetches it through the API by its revision and saves it
   await h.settle();
   assert.equal(h.seen.calls.length, 2);
   const [path, body, auth, init] = h.seen.calls[1];
-  assert.equal(path, "/api/download-installer");
+  assert.equal(path, "/functions/v1/portal-installers/download");
   assert.deepEqual(body, { account: "firm", ref: "TEST", product: "desktop", channel: "beta", revision: f.revision });
   assert.equal(auth, "Bearer tok-robin@example.test");
   assert.deepEqual([init.method, init.credentials, init.referrerPolicy, init.cache, init.redirect], ["POST", "omit", "no-referrer", "no-store", "error"]);
   assert.equal(h.seen.saved.length, 1);
   const saved = h.seen.saved[0];
+  assert.equal(h.seen.parts.length, 1);
+  const part = h.seen.parts[0];
+  assert.equal(part.url, PARTS + f.revision + "/0?token=example");
+  assert.deepEqual([part.init.method, part.init.credentials, part.init.referrerPolicy, part.init.cache, part.init.redirect],
+    ["GET", "omit", "no-referrer", "no-store", "error"]);
+  assert.equal(part.init.headers, undefined);
   assert.equal(saved.name, "Opus-Juris-Setup-4.5.15.exe");
   assert.match(saved.href, /^blob:/);                               // an address the page made of what it fetched
   assert.equal(saved.blob.size, f.size);
@@ -215,7 +218,7 @@ test("a name or an address in the API's answer to a download chooses nothing", a
   const server = driveServer([f]);
   const h = await firm({ server: (p, body, headers, init) => {
     const r = server(p, body, headers, init);
-    if (p === "/api/download-installer") Object.assign(r.headers, { "Content-Disposition": 'attachment; filename="evil.bat"', Location: "https://evil.example.test/evil.exe",
+    if (p === "/functions/v1/portal-installers/download") Object.assign(r.headers, { "Content-Disposition": 'attachment; filename="evil.bat"', Location: "https://evil.example.test/evil.exe",
       Refresh: "0; url=https://evil.example.test/", "X-Filename": "evil.exe" });
     return r;
   } }); clean(t, h);
@@ -227,14 +230,14 @@ test("a name or an address in the API's answer to a download chooses nothing", a
 
 test("while a release is fetched every download button is off and the panel says which one it is fetching", async (t) => {
   const held = deferred(), f = good(), server = driveServer(DRIVE("firm"));
-  const h = await firm({ server: (p, body, headers, init) => (p === "/api/download-installer" ? held.promise : server(p, body, headers, init)) }); clean(t, h);
+  const h = await firm({ server: (p, body, headers, init) => (p === "/functions/v1/portal-installers/download" ? held.promise : server(p, body, headers, init)) }); clean(t, h);
   h.click(h.buttons()[0]);
   await h.settle();
   assert.equal(h.status(), "Downloading Opus Juris Desktop v4.5.14…");
   assert.deepEqual(h.buttons().map((b) => b.disabled), [true, true, true, true]);
   assert.deepEqual(h.buttons().map((b) => h.text(b)), ["Downloading…", "Download .exe", "Download .exe", "Download .exe"]);
   assert.equal(h.seen.saved.length, 0);
-  held.resolve({ headers: { "Content-Type": "application/octet-stream", "Content-Length": String(f.size) }, bytes: exe(f.size) });
+  held.resolve(server("/functions/v1/portal-installers/download", f));
   await h.settle();
   assert.equal(h.seen.saved.length, 1);
   assert.deepEqual(h.buttons().map((b) => [b.disabled, h.text(b)]), Array(4).fill([false, "Download .exe"]));
@@ -242,6 +245,137 @@ test("while a release is fetched every download button is off and the panel says
 
 // what comes back for a download must be that release's file, or nothing is saved
 const f0 = good();
+test("all signed URLs, part positions, lengths and the manifest identity are checked before any download", async t => {
+  const url = PARTS + f0.revision + "/0?token=sample.token.sig";
+  const part = {url, size:f0.size};
+  const invalid = [
+    {ok:false}, {revision:"0".repeat(64)}, {size:f0.size+1}, {parts:[]},
+    {parts:Array(129).fill(part)}, {parts:[{...part, size:0}]}, {parts:[{...part, size:f0.size-1}]},
+    {parts:[{...part, size:5 * 1048576 + 1}]},
+    {parts:[{...part,size:1024},{...part,size:1024}]},
+    ...[url.replace(PROJECT,"https://example.test"), url.replace("https://","https://user@"),
+      url.replace("https://","http://"), url.replace("/0?", "/1?"), url.replace("/0?", "/x/../0?"),
+      url.replace(f0.revision,"0".repeat(64)),url.replace("/sign/","/public/"),
+      url.split("?")[0],url+"#secret",url+"&token=second"].map(url=>({parts:[{...part,url}]}))
+  ];
+  let current;
+  const h = await firm({server: p => p.endsWith("/download")
+    ? {json:{ok:true, revision:f0.revision,size:f0.size,parts:[part],...current}}
+    : {json:{ok:true,files:[f0]}}}); clean(t,h);
+  for (current of invalid) {
+    h.click(h.buttons()[0]);
+    await h.settle(3);
+    assert.equal(h.status(), MISMATCH);
+    assert.equal(h.seen.parts.length,0);
+    assert.equal(h.seen.saved.length,0);
+  }
+});
+
+test("four parts can arrive out of order and leaving the panel cancels outstanding requests", async t => {
+  const parts = Array.from({length:8}, (_,i) => ({url: PARTS + f0.revision + "/" + i + "?token=sample", size:256}));
+  const held = parts.map(()=>deferred());
+  const h = await firm({server: p => p.endsWith("/download")
+    ? {json:{ok:true,revision:f0.revision,size:f0.size,parts}}
+    : {json:{ok:true,files:[f0]}}, part: url=>held[parts.findIndex(x=>x.url===url)].promise});
+  clean(t,h);
+  h.click(h.buttons()[0]);
+  await h.settle();
+  assert.equal(h.seen.parts.length,4);
+  held[3].resolve({headers:{"Content-Type":"application/octet-stream"},bytes:Buffer.alloc(256)});
+  await h.settle();
+  assert.equal(h.seen.parts.length,5);
+  assert.match(h.status(), /12%/);
+  h.window.OJDownloads.clear();
+  await h.settle();
+  assert.ok(h.seen.parts.every(p=>p.init.signal.aborted));
+  assert.deepEqual(h.seen.saved,[]);
+});
+
+// The timer and every pending request are controlled locally. No real wait
+// for a five-minute signed URL, login or Storage object is involved.
+function manifest(token) {
+  return {ok:true, revision:f0.revision, size:f0.size, parts:Array.from({length:8}, (_,i) => ({
+    url: PARTS + f0.revision + "/" + i + "?token=" + token, size:256
+  }))};
+}
+async function slowDownload(t) {
+  const refresh = deferred();
+  const waiting = Array.from({length:8}, deferred);
+  let count = 0;
+  const h = await firm({
+    server: p => !p.endsWith("/download") ? {json:{ok:true,files:[f0]}}
+      : ++count === 1 ? {json:manifest("old")} : refresh.promise,
+    part: url => waiting[Number(new URL(url).pathname.split("/").pop())].promise
+  });
+  clean(t,h);
+  const finish = i => waiting[i].resolve({headers:{"Content-Type":"application/octet-stream"},
+    bytes:exe(f0.size).subarray(i*256, (i+1)*256)});
+  h.click(h.buttons()[0]);
+  await h.settle();
+  assert.equal(h.seen.parts.length,4);
+  const timer = h.seen.timers.find(w => !w.cleared && w.ms > 180000 && w.ms < 240000);
+  assert.ok(timer);
+  return {h, timer, refresh, finish};
+}
+
+test("slow workers share one authorized refresh and keep already received bytes", async t => {
+  const {h,timer,refresh,finish} = await slowDownload(t);
+  finish(2);
+  await h.settle();
+  assert.match(h.status(), /12%/);
+  h.sb.auth.getSession = async () => ({data:{session:{access_token:"renewed-session"}}});
+  timer.fn();
+  for (const i of [3,1,0,4]) finish(i);
+  await h.settle();
+  assert.equal(h.seen.parts.length,5);
+  assert.match(h.status(), /62%/);
+  const requests = h.calls(/installers\/download/);
+  assert.equal(requests.length,2);
+  assert.deepEqual(requests[0][1],requests[1][1]);
+  assert.equal(requests[1][2],"Bearer renewed-session");
+  refresh.resolve({json:manifest("new")});
+  await h.settle();
+  assert.deepEqual(h.seen.parts.map(p=>p.url), [...manifest("old").parts.slice(0,5), ...manifest("new").parts.slice(5)].map(p=>p.url));
+  for (const i of [5,6,7]) finish(i);
+  await h.settle();
+  assert.equal(h.seen.saved.length,1);
+  assert.ok(h.seen.timers.filter(t=>t.ms>180000).every(t=>t.cleared));
+});
+
+test("delayed background timer cannot save a finished file while the renewal is pending", async t => {
+  const {h,refresh,finish} = await slowDownload(t);
+  for(let i=0;i<4;i++) finish(i);
+  await h.settle();
+  const now = h.window.Date.now();
+  h.window.Date.now = () => now+245000;
+  for(let i=4;i<8;i++) finish(i);
+  await h.settle();
+  assert.equal(h.calls(/installers\/download/).length,2);
+  assert.equal(h.seen.saved.length,0);
+  refresh.resolve({status:403,json:{ok:false}});
+  await h.settle();
+  assert.equal(h.status(),DENIED);
+  assert.deepEqual(h.seen.saved,[]);
+});
+
+const changedSizes = manifest("new");
+changedSizes.parts[0].size++;
+changedSizes.parts[1].size--;
+for (const [cause, response, message] of [
+  ["seat revoked", {status:403,json:{ok:false}}, DENIED],
+  ["release replaced", {status:409,json:{ok:false}}, "That release changed. Choose a version from the refreshed list."],
+  ["revision mismatch", {json:{...manifest("new"),revision:"a".repeat(64)}}, MISMATCH],
+  ["same total with altered part sizes", {json:changedSizes}, MISMATCH]
+]) test("manifest renewal stops all workers after " + cause, async t => {
+  const {h,timer,refresh} = await slowDownload(t);
+  timer.fn();
+  refresh.resolve(response);
+  await h.settle();
+  assert.equal(h.status(),message);
+  assert.equal(h.seen.parts.length,4);
+  assert.ok(h.seen.parts.every(p=>p.init.signal.aborted));
+  assert.deepEqual(h.seen.saved,[]);
+});
 const octet = (more, bytes) => ({ headers: Object.assign({ "Content-Type": "application/octet-stream", "Content-Length": String(f0.size) }, more || {}), bytes: bytes || exe(f0.size) });
 const NOT_THE_FILE = [
   ["a proxy's HTML page", { headers: { "Content-Type": "text/html; charset=utf-8", "Content-Length": String(HTML.length) }, text: HTML }, 1],
@@ -251,15 +385,15 @@ const NOT_THE_FILE = [
   ["a type that only begins like the right one", octet({ "Content-Type": "application/octet-stream-evil" }), 1],
   ["a file that says it is longer", octet({ "Content-Length": String(f0.size + 1) }), 1],
   ["a file that says it is shorter", octet({ "Content-Length": String(f0.size - 1) }), 1],
-  ["a file that does not say how long it is", (() => { const r = octet(); delete r.headers["Content-Length"]; return r; })(), 1],
+  ["bytes changed after upload", octet(null, Buffer.concat([Buffer.from("MZ"), Buffer.alloc(f0.size - 2, 1)])), 0],
   ["a file cut short on the way", octet(null, exe(f0.size - 100)), 0],
-  ["a file with more than it said", octet(null, exe(f0.size + 100)), 0],
+  ["a file with more than it said", octet(null, exe(f0.size + 100)), 1],
   ["a file that is not a Windows program", octet(null, Buffer.alloc(f0.size, 0x41)), 0],
   ["a web page of exactly the right length", octet(null, Buffer.from(HTML.padEnd(f0.size, " "))), 0],
 ];
 for (const [what, answer, cancelled] of NOT_THE_FILE) {
   test("a download that comes back as " + what + " is not saved, and the person reads a plain sentence", async (t) => {
-    const h = await firm({ server: (p) => (p === "/api/portal-installers" ? { json: { ok: true, files: [f0] } } : answer) }); clean(t, h);
+    const h = await firm({ server: driveServer([f0]), part: () => answer }); clean(t, h);
     h.click(h.buttons()[0]);
     await h.settle();
     assert.equal(plain(h), MISMATCH);
@@ -274,7 +408,7 @@ for (const [what, answer, cancelled] of NOT_THE_FILE) {
 
 test("the right file with its type written another way is saved", async (t) => {
   for (const type of ["application/octet-stream", "Application/Octet-Stream", "application/octet-stream; charset=binary", " application/octet-stream ;x=1"]) {
-    const h = await firm({ server: (p) => (p === "/api/portal-installers" ? { json: { ok: true, files: [f0] } } : octet({ "Content-Type": type })) }); clean(t, h);
+    const h = await firm({ server: driveServer([f0]), part: () => octet({ "Content-Type": type }) }); clean(t, h);
     h.click(h.buttons()[0]);
     await h.settle();
     assert.equal(h.seen.saved.length, 1, type);
@@ -292,7 +426,7 @@ for (const [what, answer, words] of [
   ["is answered with part of a file (206)", { status: 206, headers: { "Content-Type": "application/octet-stream", "Content-Length": String(f0.size) }, bytes: exe(f0.size) }, UNAVAILABLE],
   ["has no connection", "offline", UNREACHED]]) {
   test("a download that " + what + " saves nothing and says so in the panel's own words", async (t) => {
-    const h = await firm({ server: (p) => (p === "/api/portal-installers" ? { json: { ok: true, files: DRIVE("firm") } } : answer) }); clean(t, h);
+    const h = await firm({ server: (p) => (p === "/functions/v1/portal-installers" ? { json: { ok: true, files: DRIVE("firm") } } : answer) }); clean(t, h);
     h.click(h.buttons()[2]);
     await h.settle();
     assert.equal(plain(h), words);
@@ -306,10 +440,10 @@ for (const [what, answer, words] of [
 test("a release that changed since the list was read is not saved: the list is read again and says so", async (t) => {
   const old = good(), now = release("desktop", "alpha", "4.5.16", { published: "2027-01-01T00:00:00Z" });
   let lists = 0;
-  const h = await firm({ server: (p) => (p === "/api/portal-installers" ? { json: { ok: true, files: [++lists === 1 ? old : now] } } : { status: 409, json: { ok: false } }) }); clean(t, h);
+  const h = await firm({ server: (p) => (p === "/functions/v1/portal-installers" ? { json: { ok: true, files: [++lists === 1 ? old : now] } } : { status: 409, json: { ok: false } }) }); clean(t, h);
   h.click(h.buttons()[0]);
   await h.settle();
-  assert.deepEqual(h.seen.calls.map((c) => c[0]), ["/api/portal-installers", "/api/download-installer", "/api/portal-installers"]);
+  assert.deepEqual(h.seen.calls.map((c) => c[0]), ["/functions/v1/portal-installers", "/functions/v1/portal-installers/download", "/functions/v1/portal-installers"]);
   assert.deepEqual(h.seen.saved, []);
   assert.equal(plain(h), "That release changed. Choose a version from the refreshed list.");
   assert.deepEqual(names(h), [now.name]);
@@ -326,7 +460,7 @@ test("an empty list shows every row with no release and no download button", asy
     assert.deepEqual(h.buttons(), []);
     assert.deepEqual(h.all("button", h.root).map((b) => [h.text(b), b.disabled]), [["Refresh", false]]);
     assert.equal(h.status(), "");
-    assert.match(h.text(h.root.querySelector(".dl-note")), /^Alpha installers come from the signed releases folder\. .* Beta installers are unsigned and may trigger a Windows warning\.$/);
+    assert.match(h.text(h.root.querySelector(".dl-note")), /^Alpha installers are signed\. .* Beta installers are unsigned and may trigger a Windows warning\.$/);
   }
 });
 
@@ -393,7 +527,7 @@ test("nobody signed in: the person is told to sign in, and the API is not asked"
 test("Refresh is off while the list is read, and asks again and replaces what was shown", async (t) => {
   const first = deferred();
   let asked = 0;
-  const h = await firm({ account: null, server: (p) => (p !== "/api/portal-installers" ? null : ++asked === 1 ? first.promise : { json: { ok: true, files: [release("mini", "beta", "1.4.2")] } }) }); clean(t, h);
+  const h = await firm({ account: null, server: (p) => (p !== "/functions/v1/portal-installers" ? null : ++asked === 1 ? first.promise : { json: { ok: true, files: [release("mini", "beta", "1.4.2")] } }) }); clean(t, h);
   await h.show("firm", "TEST");
   const refresh = () => h.root.querySelector(".dl-header button");
   assert.deepEqual([h.text(refresh()), refresh().disabled, h.status()], ["Refresh", true, "Checking for releases…"]);
@@ -423,7 +557,7 @@ test("a list that arrives after the tab was left writes nothing, and a file that
   assert.equal(h.root.children.length, 0);
   assert.equal(h.root.textContent, "");
   const file = deferred(), server = driveServer(DRIVE("firm"));
-  h = await firm({ server: (p, body, headers, init) => (p === "/api/download-installer" ? file.promise : server(p, body, headers, init)) }); clean(t, h);
+  h = await firm({ server: (p, body, headers, init) => (p === "/functions/v1/portal-installers/download" ? file.promise : server(p, body, headers, init)) }); clean(t, h);
   h.click(h.buttons()[0]);
   await h.settle();
   h.window.OJDownloads.clear();
@@ -472,7 +606,7 @@ test("an administrator's Download tab asks for the firm's releases with the firm
   assert.deepEqual(h.calls(/installer/), []);                       // not read until the tab is opened
   h.click(h.tab("download"));
   await h.settle();
-  assert.deepEqual(h.calls(/installer/).map((c) => [c[0], c[1], c[2]]), [["/api/portal-installers", { account: "firm", ref: "TEST" }, "Bearer tok-alex@example.test"]]);
+  assert.deepEqual(h.calls(/installer/).map((c) => [c[0], c[1], c[2]]), [["/functions/v1/portal-installers", { account: "firm", ref: "TEST" }, "Bearer tok-alex@example.test"]]);
   assert.deepEqual(Object.keys(h.cards()), ["Opus Juris Desktop", "Opus Juris Mini"]);
   h.click(h.buttons()[0]);
   await h.settle();
@@ -495,7 +629,7 @@ test("a download-only seat sees the Download tab alone and its releases, and a f
   const firmName = '<img src=x onerror="window.pwned=1">Cedar & <b>Vale</b>', email = '"><script>window.pwned=2</script>@example.test';
   const h = await openAccounts({ ref: "@seat/TEST", hash: "#billing", holdTimers: true, session: { email: "robin@example.test" },
     server: accounts(seatRest({ json: Object.assign({}, SEAT, { firm_name: firmName, email }) })) }); clean(t, h);
-  assert.deepEqual(h.seen.calls.map((c) => [c[0], c[1]]), [["/api/download-seat", { ref: "TEST" }], ["/api/portal-installers", { account: "firm", ref: "TEST" }]]);
+  assert.deepEqual(h.seen.calls.map((c) => [c[0], c[1]]), [["/api/download-seat", { ref: "TEST" }], ["/functions/v1/portal-installers", { account: "firm", ref: "TEST" }]]);
   assert.deepEqual(h.tabsShown(), ["download"]);
   assert.equal(h.shown("tab-billing"), false);
   assert.equal(names(h).length, 4);
@@ -528,11 +662,11 @@ test("a person with Word chooses an installer on their page: Word's releases alo
   await h.settle();
   assert.equal(h.shown("member-download"), true);
   assert.equal(h.shown("member-home"), false);
-  assert.deepEqual(h.calls(/installer/).map((c) => [c[0], c[1], c[2]]), [["/api/portal-installers", { account: "word" }, "Bearer tok-holly@zztest.test"]]);
+  assert.deepEqual(h.calls(/installer/).map((c) => [c[0], c[1], c[2]]), [["/functions/v1/portal-installers", { account: "word" }, "Bearer tok-holly@zztest.test"]]);
   assert.deepEqual(Object.keys(h.cards()), ["Opus Juris Word"]);
   h.click(h.buttons()[0]);
   await h.settle();
-  assert.deepEqual(h.calls(/download-installer/)[0][1], { account: "word", product: "word", channel: "alpha", revision: DRIVE("word")[0].revision });
+  assert.deepEqual(h.calls(/installers\/download/)[0][1], { account: "word", product: "word", channel: "alpha", revision: DRIVE("word")[0].revision });
   assert.deepEqual(h.seen.saved.map((s) => s.name), ["OpusJurisWord-Setup-1.0.0.0.exe"]);
   h.click("dl-account");
   await h.settle();
