@@ -125,11 +125,11 @@ test("MCP directory has distinct tool names, ordered categories and valid audien
 test("production Manuals page loads every guide before the reader and links all products", () => {
   const html = read("manuals/index.html");
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"?]+)(?:\?[^"]*)?"[^>]*>/gi)];
-  assert.deepEqual(scripts.map(m => m[1]), [...products.map(p => p + ".js"), "guide.js"]);
+  assert.deepEqual(scripts.map(m => m[1]), [...products.map(p => p + ".js"), "api-routes.js", "api.js", "guide.js"]);
   for (const [tag] of scripts) assert.ok(/\bdefer\b/.test(tag) && !/\basync\b/.test(tag), tag);
   assert.match(html, /<link\b[^>]*href="guide\.css(?:\?[^"]*)?"/);
   const nav = html.match(/<nav\b[^>]*id="products"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || "";
-  assert.deepEqual([...nav.matchAll(/href="#([^"]+)"/g)].map(m => m[1]), products);
+  assert.deepEqual([...nav.matchAll(/href="#([^"]+)"/g)].map(m => m[1]), [...products, "api"]);
   for (const id of ["query", "chapters", "content", "lightbox"]) assert.ok(html.includes('id="' + id + '"'), id);
   assert.match(read(".github/workflows/pages.yml"), /^\s*PUBLISH:[^\r\n]*\bmanuals\b/m);
 });
