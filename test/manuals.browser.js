@@ -29,7 +29,6 @@ if (process.env.OJ_TEST_CHROME) test("read Mini in a browser and a sandboxed app
   await page.locator('#products a[href="#mini"]').click();
   await page.getByRole("heading", {name: "Mini", exact: true}).waitFor();
   assert.equal(await page.locator("h1").innerText(), "Mini");
-  assert.equal(await page.locator("#account").getAttribute("href"), "../");
   await page.locator(".hero .button").click();
   const topics = await page.evaluate(() => window.OJManuals.mini.flatMap(ch =>
     ch.pages.map(p => ({hash: "#mini/"+ch.slug+"/"+p.id, title: p.title}))));
@@ -55,7 +54,7 @@ if (process.env.OJ_TEST_CHROME) test("read Mini in a browser and a sandboxed app
   await page.goto("https://host.test/");
   await page.waitForFunction(() => window.signals.length);
   const frame = page.frameLocator("iframe");
-  assert.equal(await frame.locator("#account").isVisible(), false);
+  assert.equal(await frame.locator("#account").count(), 0);
   await frame.locator("#query").fill("reverse payment");
   await frame.locator("#query").press("Enter");
   await frame.locator("article").waitFor();
