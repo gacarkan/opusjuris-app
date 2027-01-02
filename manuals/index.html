@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Manuals · Opus Juris</title>
-  <meta name="description" content="Illustrated guides to Opus Juris Full Suite, the Word Plugin and MCP. Search by task, browse chapters and enlarge example screens.">
+  <meta name="description" content="Illustrated guides to Opus Juris Full Suite, Mini, the Word Plugin and MCP. Search by task, browse chapters and enlarge example screens.">
   <link rel="icon" href="../assets/logo.png">
   <link rel="stylesheet" href="guide.css">
   <script defer src="suite.js"></script>
+  <script defer src="mini.js"></script>
   <script defer src="word.js"></script>
   <script defer src="mcp.js"></script>
   <script defer src="guide.js"></script>
@@ -17,7 +18,7 @@
 <header>
   <a class="brand" href="#suite"><img src="../assets/logo.png" alt="Opus Juris"><span>Manuals</span></a>
   <nav id="products" aria-label="Choose manual">
-    <a href="#suite">Full Suite</a><a href="#word">Word Plugin</a><a href="#mcp">MCP</a>
+    <a href="#suite">Full Suite</a><a href="#mini">Mini</a><a href="#word">Word Plugin</a><a href="#mcp">MCP</a>
   </nav>
   <a id="account" href="../">Account <span aria-hidden="true">↗</span></a>
   <button id="menu" type="button" aria-controls="navigation" aria-expanded="false">☰ Chapters</button>
@@ -35,6 +36,11 @@
 <dialog aria-labelledby="caption" id="lightbox">
   <div class="controls"><span id="caption"></span><button id="small" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="big" aria-label="Zoom in">+</button><button id="close" aria-label="Close screenshot">✕</button></div>
   <div id="canvas" tabindex="0" aria-label="Enlarged screenshot"><img id="preview" alt=""></div>
+</dialog>
+<dialog id="copyDialog" aria-labelledby="copyLabel">
+  <label id="copyLabel" for="copyText">Press Ctrl+C or use Copy on your device</label>
+  <input id="copyText" readonly>
+  <button id="copyDone" type="button">Close</button>
 </dialog>
 <div id="notice" role="status" aria-live="polite"></div>
 </body>

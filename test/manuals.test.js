@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
-const products = ["suite", "word", "mcp"];
+const products = ["suite", "mini", "word", "mcp"];
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // Evaluate the shipped data scripts together, just as the Manuals page loads them.
@@ -60,6 +60,22 @@ for (const product of products) {
     }
   });
 }
+
+test("Mini has dedicated topics, shared sample screens and Mini navigation paths", () => {
+  const pages = books.mini.flatMap(ch => ch.pages);
+  const suite = books.suite.flatMap(ch => ch.pages);
+  for (const id of ["sign-in-to-your-firm", "use-interactive-help", "sleep-and-wake", "viewer-access",
+    "open-and-pin-floating-chat", "reverse-payment", "closed-trust-payout", "find-filter-and-export-a-report"]) {
+    assert.ok(pages.some(p => p.id === id), id);
+  }
+  for (const page of pages) assert.match(page.where, /^(Mini|Web) →/, page.id);
+  const installation = "choose-and-install-your-windows-app";
+  const miniInstall = pages.find(p => p.id === installation);
+  const suiteInstall = suite.find(p => p.id === installation);
+  assert.equal(miniInstall.shot, suiteInstall.shot);
+  assert.notEqual(miniInstall.title, suiteInstall.title);
+  assert.ok(suite.find(p => p.id === "find-an-invoice-or-an-overdue-balance").where.startsWith("Desktop →"));
+});
 
 test("only referenced local screenshots are published and PNG dimensions match the page data", () => {
   const dir = path.join(root, "manuals", "screens");

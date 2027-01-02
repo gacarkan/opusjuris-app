@@ -2,8 +2,11 @@
   "use strict"
   const $ = id => document.getElementById(id)
   const data = window.OJManuals
+  const embedded = window.parent !== window
+  $("account").hidden = embedded
   const products = {
     suite: {name: "Full Suite", caption: "Find a case, assign work and take a document from first draft to signature. Includes Desktop, Mini and the account portal.", hero: [3, 1]},
+    mini: {name: "Mini", caption: "Find a case file, check today’s work and coordinate with your group. Follow a PDF through signing or trace a payment to an invoice.", hero: [0, 2]},
     word: {name: "Word Plugin", caption: "Work inside Microsoft Word. Revise selected text, check citations, read a decision and prepare a clean copy to share.", hero: [1, 1]},
     mcp: {name: "MCP", caption: "Connect Opus Juris to a chat app. Try example prompts for legal research, drafting and work on your firm’s cases.", hero: [4, 0]}
   }
@@ -134,12 +137,13 @@
     const tools=location.hash==="#mcp/tools"
     path=current?.path || (tools ? location.hash : "#"+key)
     if (modal.open) modal.close()
+    if ($("copyDialog").open) $("copyDialog").close()
     drawer(false)
     for(const tab of $("products").children) {
       if(tab.hash==="#"+key) tab.setAttribute("aria-current","page")
       else tab.removeAttribute("aria-current")
     }
-    $("account").href=(location.protocol==="file:"?"https://app.opusjuris.com/":"../")+(key==="suite"?"":"member/")
+    $("account").href=(location.protocol==="file:"?"https://app.opusjuris.com/":"../")+(key==="suite"||key==="mini"?"":"member/")
     search.placeholder="Search "+product.name
     sidebar()
     document.title = [current?.page.title || (tools?"Tool directory":""),product.name+" manual","Opus Juris"].filter(Boolean).join(" · ")
@@ -172,15 +176,22 @@
     if(!multiplier) canvas.scrollTo(0,0)
   }
   async function copy(text) {
-    try {
-      await navigator.clipboard.writeText(text)
-      clearTimeout(timer)
-      $("notice").textContent="Copied"
-      timer=setTimeout(()=>{$("notice").textContent=""},1800)
-    } catch {
-      window.prompt("Copy this text",text)
+    if (!embedded && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(text)
+        clearTimeout(timer)
+        $("notice").textContent="Copied"
+        timer=setTimeout(()=>{$("notice").textContent=""},1800)
+        return
+      } catch {} // A browser can block clipboard access even after a user click.
     }
+    // The in-app frame permits neither clipboard access nor JavaScript prompts.
+    $("copyText").value=text
+    $("copyDialog").showModal()
+    $("copyText").focus()
+    $("copyText").select()
   }
+  $("copyDone").onclick=()=>$("copyDialog").close()
   $("big").onclick=()=>zoom(1.35)
   $("small").onclick=()=>zoom(1/1.35)
   $("fit").onclick=()=>zoom(0)
@@ -195,10 +206,10 @@
     if(e.key==="Enter" && search.value.trim()) nav.querySelector("a")?.click()
   })
   document.addEventListener("keydown",e=>{
-    if(modal.open) return
+    if(modal.open || $("copyDialog").open) return
     if(e.key==="Escape") {
-      if(search.value && e.target===search) {search.value=""; sidebar()}
-      else if(document.body.classList.contains("drawer")) {drawer(false); $("menu").focus()}
+      if(search.value && e.target===search) {e.preventDefault(); search.value=""; sidebar()}
+      else if(document.body.classList.contains("drawer")) {e.preventDefault(); drawer(false); $("menu").focus()}
     }
     if(e.key==="/" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.target.matches("input,select,textarea")) {
       e.preventDefault()
@@ -218,5 +229,7 @@
   })
   window.addEventListener("hashchange",render)
   render()
+  // Signal readiness without disclosing search terms, account information or the current topic.
+  if (embedded) window.parent.postMessage("opus-manual-ready", "*")
 })()
 
