@@ -6,7 +6,10 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.resolve(__dirname, "..");
 const origin = "https://accounts.example.test";
+const project = "https://zmoxcoasqqozqkopbbrk.supabase.co";
+const storage = project + "/storage/v1/object/sign/portal-installers/";
 const fixtureBody = Buffer.from("MZ offline download fixture, no executable content");
+const revision = require("node:crypto").createHash("sha256").update(fixtureBody).digest("hex");
 const files = [
   ["desktop","alpha","Acarkan-Law-Opus-Juris-Setup-4.5.14.exe","4.5.14",148],
   ["desktop","beta","Opus-Juris-Setup-4.5.15.exe","4.5.15",147],
@@ -15,7 +18,7 @@ const files = [
   ["word","alpha","OpusJurisWord-Setup-1.0.0.0.exe","1.0.0.0",12],
   ["word","beta","OpusJurisWord-Setup-1.0.0.1.exe","1.0.0.1",11],
 ].map(([product,channel,name,version,mib],index) => ({product,channel,name,version,size:mib*1048576,
-  published:channel === "alpha" ? "2026-12-23" : "2026-12-31",revision:(index+1).toString(16).repeat(64)}));
+  published:channel === "alpha" ? "2026-12-23" : "2026-12-31",revision}));
 let browser;
 test.before(async () => {
   browser = await chromium.launch({executablePath: process.env.CHROME_PATH ||
@@ -45,15 +48,27 @@ async function fixture(t, account, opts={}) {
   await page.route("**/*", async route => {
     const request = route.request(), url = new URL(request.url());
     const send = (json,status = 200) => route.fulfill({status,json,headers:{"access-control-allow-origin":origin}});
-    if (url.origin !== origin) {
+    if (url.href.startsWith(storage)) {
+      const index = Number(url.pathname.split("/").pop());
+      if (request.method() !== "GET" || request.headers().authorization || request.headers().cookie ||
+          request.headers().referer || url.href !== storage + revision + "/" + index + "?token=mock.token.sig") {
+        external.push(url.origin);
+        return route.abort();
+      }
+      const data = (opts.bytes || fixtureBody).subarray(index*8, index*8+8);
+      if (index===0) await new Promise(resolve=>setTimeout(resolve,40));
+      return route.fulfill({status:200,headers:{"access-control-allow-origin":origin,
+        "content-type":opts.type || "application/octet-stream", "content-length":String(opts.length || data.length)},body:data});
+    }
+    if (url.origin !== origin && url.origin !== project) {
       if (request.resourceType() === "fetch" || request.headers().authorization) external.push(url.origin);
       return route.abort();
     }
     const p = url.pathname;
-    if (p.startsWith("/api/")) {
+    if ((url.origin === origin && p.startsWith("/api/")) || (url.origin === project && p.startsWith("/functions/v1/"))) {
       const body = request.postDataJSON();
       requests.push({path:p,body,auth:request.headers().authorization,method:request.method(),search:url.search});
-      if (p === "/api/portal-installers") {
+      if (p === "/functions/v1/portal-installers") {
         if (opts.error) return send({ok:false},opts.error);
         const catalog = files.map(file => opts.binary ? {...file, size:fixtureBody.length} : file);
         // Unrelated products, URL-bearing rows, invalid revisions and conflicting filenames must be ignored.
@@ -62,15 +77,14 @@ async function fixture(t, account, opts={}) {
         const own = catalog.filter(file => (file.product === "word") === (account === "word"));
         return send({ok:true, partial:false, files:opts.wrong ? [...wrong,...catalog] : own});
       }
-      if (p === "/api/download-installer") {
+      if (p === "/functions/v1/portal-installers/download") {
         if (opts.fileError) return send({ok:false},opts.fileError);
-        const file = files.find(f=>f.revision === body.revision);
+        const file = files.find(f=>f.revision === body.revision && f.product===body.product && f.channel===body.channel);
         if (!file) return send({ok:false},400);
-        return route.fulfill({status:200,headers:{
-          "content-disposition":'attachment; filename="' + file.name + '"',
-          "content-type": opts.type || "application/octet-stream",
-          "content-length":String(opts.length || fixtureBody.length)
-        },body:opts.bytes || fixtureBody});
+        const parts = Array.from({length: Math.ceil(fixtureBody.length / 8)}, (_,i) => ({
+          url: storage + revision + "/" + i + "?token=mock.token.sig", size:Math.min(8, fixtureBody.length-i*8)
+        }));
+        return send({ok:true, parts, revision, size:fixtureBody.length});
       }
       if (p === "/api/request-code") return send({ok:true,download_seat:true});
       if (p === "/api/overview") return send({ok:true,account:{firm_name:"Cedarfield Law Group",admin_email:"alex@example.test"},
@@ -100,7 +114,8 @@ for (const account of ["firm","seat","word"]) test("Download tab for " + account
     throw new Error([error.message,...errors,await page.locator("body").innerText()].join("\n").slice(0,600));
   }
   const names = await page.locator(".dl-line button").evaluateAll(all => all.map(a => a.title));
-  assert.deepEqual(names, files.filter(f => (f.product === "word") === word).map(f=>f.name));
+  assert.deepEqual(names, files.filter(f => (f.product === "word") === word)
+    .sort((a,b) => a.product.localeCompare(b.product) || Date.parse(b.published)-Date.parse(a.published)).map(f=>f.name));
   assert.equal(await page.locator(".dl-status").textContent(),"");
   assert.equal(requests.some(r=>r.path === "/api/addin/download"),false);
   assert.equal(await page.locator(".dl-line a").count(),0);
@@ -110,7 +125,7 @@ for (const account of ["firm","seat","word"]) test("Download tab for " + account
   assert.equal(request.auth,"Bearer example-session");
   assert.deepEqual(request.body,word?{account:"word"}:{account:"firm",ref:"TEST"});
   if (account === "seat") {
-    assert.deepEqual(requests.map(r=>r.path),["/api/download-seat","/api/portal-installers"]);
+    assert.deepEqual(requests.map(r=>r.path),["/api/download-seat","/functions/v1/portal-installers"]);
     assert.equal(await page.locator("#nav-firm .nav-item:visible").count(),1);
   } else if (process.env.OPUS_SHOTS) {
     await page.screenshot({path:path.join(process.env.OPUS_SHOTS,"Portal-Download-"+(word?"Word":"Desktop")+".png"),fullPage:true});
@@ -138,7 +153,7 @@ test("a regular desktop OTP session goes directly to Download",async t => {
   assert.equal(await page.locator("#sent-to").textContent(),"alex@example.test");
   await firstDigit.pressSequentially("123456");
   await page.waitForSelector(".dl-line button");
-  assert.deepEqual(requests.map(r=>r.path),["/api/request-code","/api/download-seat","/api/portal-installers"]);
+  assert.deepEqual(requests.map(r=>r.path),["/api/request-code","/api/download-seat","/functions/v1/portal-installers"]);
   assert.equal(requests[0].body.allow_download_seat,true);
   assert.deepEqual(errors,[]);
 });
@@ -163,8 +178,8 @@ for (const [account,product,channel] of [["firm","desktop","alpha"],["seat","min
     const bytes = [];
     for await (const chunk of await item.createReadStream()) bytes.push(chunk);
     assert.deepEqual(Buffer.concat(bytes),fixtureBody);
-    const catalog = requests.find(r => r.path === "/api/portal-installers");
-    const selected = requests.filter(r => r.path === "/api/download-installer");
+    const catalog = requests.find(r => r.path === "/functions/v1/portal-installers");
+    const selected = requests.filter(r => r.path === "/functions/v1/portal-installers/download");
     assert.equal(selected.length,1);
     assert.deepEqual(selected[0].body,{...catalog.body,product,channel,revision:file.revision});
     for (const r of [catalog,selected[0]]) {
@@ -180,14 +195,15 @@ test("a superseded installer refreshes the catalog and waits for a new choice", 
   const {page,downloads,requests} = await fixture(t,"firm",{fileError:409});
   await page.locator(".dl-line button").first().click();
   await page.getByText(/That release changed/).waitFor();
-  assert.equal(requests.filter(r=>r.path === "/api/portal-installers").length,2);
-  assert.equal(requests.filter(r=>r.path === "/api/download-installer").length,1);
+  assert.equal(requests.filter(r=>r.path === "/functions/v1/portal-installers").length,2);
+  assert.equal(requests.filter(r=>r.path === "/functions/v1/portal-installers/download").length,1);
   assert.deepEqual(downloads,[]);
 });
 for (const [name,opts,message] of [
   ["wrong content type",{type:"text/html"},/did not match/],
   ["wrong size",{length:1},/did not match/],
   ["non-installer bytes",{bytes:Buffer.alloc(fixtureBody.length)},/did not match/],
+  ["changed bytes after the MZ header",{bytes:Buffer.concat([Buffer.from("MZ"),Buffer.alloc(fixtureBody.length-2)])},/did not match/],
   ["unavailable service",{fileError:503},/temporarily unavailable/],
   ["revoked access",{fileError:403},/access could not be verified/],
 ]) test("blocks a download with " + name, async t => {
