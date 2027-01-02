@@ -92,7 +92,10 @@ li p,.tip p{color:#405371;line-height:1.64;white-space:pre-line}
 .next a:last-child{text-align:right;margin-left:auto}
 .next small{display:block;font-weight:500;color:var(--muted);font-size:13px}
 #lightbox{width:97vw;height:95dvh;max-width:none;max-height:none;padding:0;border:0;border-radius:12px;background:var(--ground);color:var(--ink)}
-#lightbox::backdrop{background:#071730c7}
+dialog::backdrop{background:#071730c7}
+#copyDialog{width:min(470px,94vw);border:none;border-radius:12px;color:var(--ink);padding:20px}
+#copyText{width:100%;border:1px solid var(--line);border-radius:6px;padding:9px;margin:14px 0}
+#copyDone{float:right}
 #lightbox[open]{display:flex;flex-direction:column}
 .controls{display:flex;padding:12px;align-items:center;gap:7px;background:#fff;border-bottom:1px solid var(--line)}
 .controls span{margin-right:auto;font-size:14px;font-weight:600;padding-left:6px}
@@ -135,13 +138,13 @@ body:has(dialog[open]){overflow:hidden}
  body.drawer{overflow:hidden}
  #shade{position:fixed;inset:var(--bar) 0 0;background:#0e203c60;z-index:2}
 }
-@media(max-width:690px){
+@media(max-width:745px){
  :root{--bar:98px}
  header{flex-wrap:wrap;gap:0 9px;padding:6px 13px 0;align-content:space-between}
  .brand{gap:8px}
  .brand img{height:42px;width:80px}
  .brand span{font-size:14px;padding-left:8px}
- #products{order:4;width:100%;height:46px;justify-content:space-around}
+ #products{order:4;width:100%;height:46px;justify-content:space-between;gap:6px}
  #menu{padding:6px 8px;font-size:13px}
  #account{font-size:13px;margin-left:auto}
  main{padding:19px 16px 34px}
