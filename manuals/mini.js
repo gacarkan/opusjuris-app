@@ -43,7 +43,7 @@
           lead: "Use your firm’s approved Windows installer. A desktop account can include both Mini and the full desktop app.",
           steps: [
             ["Open your account", "Go to app.opusjuris.com. Enter your firm code and registered email, choose Continue and enter the six-digit code from your email."],
-            ["Choose Download", "Look for Opus Juris Mini. Compare the version and release date with the version your firm approved."],
+            ["Choose Download", "If Download is available, look for Opus Juris Mini and check the version and release date. Otherwise, ask your firm for the approved installer."],
             ["Check the release", "Alpha is the signed release. Beta is an unsigned build for testing. If Mini is missing, select Refresh and ask your firm administrator to check your access."],
             ["Start Mini", "Choose Download .exe, verify the file and publisher and run the approved setup. Start Opus Juris Mini from the Windows Start menu."]
           ],
@@ -61,6 +61,8 @@
         day,
         {
           ...day, id: "use-interactive-help", title: "Find a topic and return to your work",
+          shot: "screens/mini-help-overview.png", size: [1340, 850],
+          caption: "Help opens the Mini overview. Browse the chapters on the left or search for a task. Choose Back to return to Mini.",
           where: "Mini → Help  ·  Mini → Settings → Help",
           lead: "Open Help from the question mark at the top of Mini or from Settings. The Mini manual opens in a separate frame.",
           steps: [
