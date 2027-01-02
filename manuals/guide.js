@@ -4,6 +4,13 @@
   const data = window.OJManuals
   const embedded = window.parent !== window
   $("account").hidden = embedded
+  const pdfFiles = {
+    suite: "Opus-Juris-User-Manual.pdf",
+    mini: "Opus-Juris-Mini-Manual.pdf",
+    word: "Opus-Juris-Standalone-Word-Tutorial.pdf",
+    mcp: "Opus-Juris-MCP-Tutorial.pdf",
+    pdfTools: "Opus-Juris-Mini-PDF-Tutorial.pdf"
+  }
   const products = {
     suite: {name: "Full Suite", caption: "Find a case, assign work and take a document from first draft to signature. Includes Desktop, Mini and the account portal.", hero: [3, 1]},
     mini: {name: "Mini", caption: "Find a case file, check today’s work and coordinate with your group. Follow a PDF through signing or trace a payment to an invoice.", hero: [0, 2]},
@@ -11,6 +18,8 @@
     mcp: {name: "MCP", caption: "Connect Opus Juris to a chat app. Try example prompts for legal research, drafting and work on your firm’s cases.", hero: [4, 0]}
   }
   const icons = {
+    download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
+    copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h1"/>',
     book: '<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>',
     list: '<path d="M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10"/>'
   }
@@ -19,6 +28,13 @@
   const norm = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim()
   const number = n => String(n).padStart(2,"0")
   const src = page => window.offlinePics?.[page.shot] || page.shot
+  const pdfBase = location.protocol==="file:" ? "https://app.opusjuris.com/manuals/pdf/" : "pdf/"
+  function pdfControl(id, name) {
+    if (embedded) {
+      return `<button class="pdf-link" type="button" data-pdf="${id}" aria-label="Copy PDF link for ${name}">${icon("copy")}Copy PDF link</button>`
+    }
+    return `<a class="pdf-link" href="${pdfBase}${pdfFiles[id]}" download="${pdfFiles[id]}" aria-label="Download PDF for ${name}">${icon("download")}Download PDF</a>`
+  }
   const nav = $("chapters"), main = $("content"), search = $("query"), modal = $("lightbox")
   const urls = new Map()
   for (const [key, product] of Object.entries(products)) {
@@ -29,6 +45,21 @@
       if (j===0) urls.set(`#${key}/${ch.slug}`,item)
       return item
     }))
+  }
+  // Preserve links sent before Desktop Word and Smart Draft had separate chapters.
+  const original = "#suite/word-and-smart-draft"
+  if (urls.has("#suite/smart-draft")) {
+    urls.set(original, urls.get("#suite/smart-draft"))
+    for (const item of products.suite.pages) {
+      if (item.ch.slug === "smart-draft") urls.set(original+"/"+item.page.id, item)
+    }
+    for (const [oldId, newId] of [
+      ["open-a-new-or-existing-word-document", "desktop-word-open"],
+      ["work-with-a-passage-in-the-word-pane", "desktop-word-modes"]
+    ]) {
+      const target = urls.get("#suite/desktop-word/"+oldId) || urls.get("#suite/desktop-word/"+newId)
+      if (target) urls.set(original+"/"+oldId, target)
+    }
   }
   let key, product, current, path, picture, scale, timer
   const active = url => path===url ? ' aria-current="page"' : ""
@@ -90,6 +121,7 @@
     return `<article>${crumb(number(i+1)+" · "+ch.title)}
       <h1>${escape(p.title)}</h1><p class="lead">${escape(p.lead)}</p>
       <div class="where">${escape(p.where)}</div>
+      ${ch.slug==="mini-pdf-tools" ? `<div class="pdf-tutorial"><strong>Mini PDF tools tutorial</strong>${pdfControl("pdfTools","Mini PDF tools")}</div>` : ""}
       <div class="walk${p.size[1]>p.size[0]?" portrait":""}">
         <figure><button class="screen" id="enlarge" aria-label="Enlarge screenshot"><img src="${src(p)}" width="${p.size[0]}" height="${p.size[1]}" alt="${escape(p.caption)}"><span>↗ &nbsp; Enlarge screenshot</span></button><figcaption>${escape(p.caption)}</figcaption></figure>
         <div class="instructions"><ol>${p.steps.map(([name,desc])=>`<li><h3>${escape(name)}</h3><p>${escape(desc)}</p></li>`).join("")}</ol>
@@ -133,6 +165,7 @@
     if(key!==nextKey) search.value=""
     key=nextKey
     product=products[key]
+    $("manualDownload").innerHTML=pdfControl(key,product.name)
     current=urls.get(location.hash)
     const tools=location.hash==="#mcp/tools"
     path=current?.path || (tools ? location.hash : "#"+key)
@@ -175,7 +208,7 @@
     $("fit").title="Fit screenshot · "+Math.round(scale*100)+"%"
     if(!multiplier) canvas.scrollTo(0,0)
   }
-  async function copy(text) {
+  async function copy(text, pdf=false) {
     if (!embedded && navigator.clipboard) {
       try {
         await navigator.clipboard.writeText(text)
@@ -186,6 +219,7 @@
       } catch {} // A browser can block clipboard access even after a user click.
     }
     // The in-app frame permits neither clipboard access nor JavaScript prompts.
+    $("copyLabel").textContent=pdf ? "Press Ctrl+C to copy the PDF link. Paste it into your browser’s address bar and press Enter." : "Press Ctrl+C or use Copy on your device"
     $("copyText").value=text
     $("copyDialog").showModal()
     $("copyText").focus()
@@ -220,6 +254,8 @@
   })
   document.querySelector(".skip").onclick=e=>{e.preventDefault();drawer(false);main.focus()}
   document.addEventListener("click",e=>{
+    const pdf=e.target.closest("button[data-pdf]")?.dataset.pdf
+    if(pdf && Object.hasOwn(pdfFiles,pdf)) copy(new URL(pdfBase+pdfFiles[pdf],location.href).href,true)
     if(e.target.matches("#copy")) copy(location.href)
     if(e.target.dataset.copy) copy(e.target.dataset.copy)
     const link=e.target.closest("a")
