@@ -3,7 +3,6 @@
   const $ = id => document.getElementById(id)
   const data = window.OJManuals
   const embedded = window.parent !== window
-  $("account").hidden = embedded
   const pdfFiles = {
     suite: "Opus-Juris-User-Manual.pdf",
     mini: "Opus-Juris-Mini-Manual.pdf",
@@ -176,7 +175,6 @@
       if(tab.hash==="#"+key) tab.setAttribute("aria-current","page")
       else tab.removeAttribute("aria-current")
     }
-    $("account").href=(location.protocol==="file:"?"https://app.opusjuris.com/":"../")+(key==="suite"||key==="mini"?"":"member/")
     search.placeholder="Search "+product.name
     sidebar()
     document.title = [current?.page.title || (tools?"Tool directory":""),product.name+" manual","Opus Juris"].filter(Boolean).join(" · ")

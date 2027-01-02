@@ -25,7 +25,6 @@ header{height:var(--bar);display:flex;align-items:center;border-bottom:1px solid
 .pdf-link:hover{background:#dce9ff;border-color:#aec8fe;text-decoration:none}
 .pdf-link svg{width:17px;height:17px;flex:none}
 .pdf-tutorial{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:18px;background:var(--ground);padding:10px 14px;border:1px solid var(--line);border-radius:10px;font-size:14px}
-#account{margin-right:clamp(16px,3vw,48px);font-size:14px;font-weight:550;white-space:nowrap}
 #menu{display:none}
 .layout{display:grid;grid-template-columns:var(--left) minmax(0,1fr)}
 aside{position:sticky;top:var(--bar);display:flex;height:calc(100dvh - var(--bar));flex-direction:column;border-right:1px solid var(--line);background:var(--ground);min-height:0;z-index:3}
@@ -134,7 +133,6 @@ body:has(dialog[open]){overflow:hidden}
  #products{margin-left:0;gap:14px}
  #manualDownload{margin-left:0;padding:0}
  .pdf-link{padding:6px 9px}
- #account{margin:0}
  .brand{width:auto;padding:0;gap:11px}
  .brand img{width:97px}
  .brand span{padding-left:11px;font-size:15px}
@@ -153,7 +151,6 @@ body:has(dialog[open]){overflow:hidden}
  .brand span{font-size:14px;padding-left:8px}
  #products{order:4;width:100%;height:46px;justify-content:space-between;gap:6px}
  #menu{padding:6px 8px;font-size:13px}
- #account{font-size:13px}
  #manualDownload{margin-left:auto}
  main{padding:19px 16px 34px}
  .hero{display:block;padding:23px}
@@ -181,8 +178,6 @@ body:has(dialog[open]){overflow:hidden}
  #manualDownload .pdf-link svg{display:none}
 }
 @media(max-width:365px){
- .accountText{display:none}
- #account{min-width:22px;text-align:center;font-size:17px}
  #products a{font-size:13px}
 }
 @media(max-height:590px){.sample{display:none}figure{position:static}}

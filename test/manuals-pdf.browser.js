@@ -52,6 +52,7 @@ if (process.env.OJ_TEST_CHROME) test("PDF controls, old Suite links and embedded
   for (const [key, file] of Object.entries(files)) {
     await page.locator('#products a[href="#'+key+'"]').click();
     await page.locator('#manualDownload [download="'+file+'"]').waitFor();
+    assert.equal(await page.getByRole("link", {name: "Account", exact: true}).count(), 0);
     await download(control,file);
     await page.locator(".hero .button").click();
     await page.locator("article").waitFor();
