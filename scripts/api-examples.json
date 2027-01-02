@@ -1,0 +1,447 @@
+{
+  "GET /cases": {
+    "title": "List cases",
+    "note": "Search active cases you can access. Use q for a case-insensitive text search or group_id=general for cases in General. Keep leading zeros in case references.",
+    "sample": {
+      "q": "Harbor",
+      "limit": 25,
+      "offset": 0
+    },
+    "result": "A page of cases with case_ref, client_name, case_type, status, docket_no, venue, external_id and group_id."
+  },
+  "GET /cases/by-id/<external_id>": {
+    "title": "Find a case by ID",
+    "note": "Use the external_id from a case result. Imported cases can use their numeric Monday item ID. Built-in records without a Monday ID use an oj_ prefix. A native UUID also works when available.",
+    "sample": {
+      "external_id": "7100000123"
+    },
+    "result": "One visible case with case_ref, client_name, external_id, group_id and case details."
+  },
+  "POST /cases": {
+    "title": "Create a case",
+    "note": "Requires manage_cases and a built-in case source. Choose a unique reference of up to 40 characters. The reference 00000 is reserved. This creates the case record only, without a document folder or board import.",
+    "sample": {
+      "case_ref": "00123",
+      "client_name": "Harbor Garden Supply",
+      "case_type": "Contract dispute",
+      "docket_no": "CV-2027-0123",
+      "venue": "Example County",
+      "group_id": "d9c790d1-aeb1-4bee-90ec-5a14b82bb68f"
+    },
+    "result": "items contains the new case_ref. Read the case by reference to get its external_id and complete details."
+  },
+  "GET /cases/<case_ref>": {
+    "title": "Get a case by reference",
+    "note": "Use the exact reference, including leading zeros. An inactive case or a case outside your access returns the same unavailable response as an unknown reference.",
+    "sample": {
+      "case_ref": "00123"
+    },
+    "result": "One case object with client_name, case_type, docket_no, venue, status, external_id and group_id. A null group_id means General."
+  },
+  "PATCH /cases/<case_ref>": {
+    "title": "Update a case",
+    "note": "Requires manage_cases and a built-in case source. Send only the fields you want to change. Setting the status text leaves the separate active flag unchanged.",
+    "sample": {
+      "case_ref": "00123",
+      "status": "Open",
+      "docket_no": "CV-2027-0123-A"
+    },
+    "result": "items contains the case_ref and the status when supplied. Read the case again for the full updated record."
+  },
+  "PATCH /cases/<case_ref>/group": {
+    "title": "Move a case to a group",
+    "note": "Requires manage_cases. Use an id from the case group list, or send group_id as JSON null to return the case to General. Case grouping leaves access permissions unchanged.",
+    "sample": {
+      "case_ref": "00123",
+      "group_id": "d9c790d1-aeb1-4bee-90ec-5a14b82bb68f"
+    },
+    "result": "items contains the affected case_ref. Read the case again to confirm its group_id."
+  },
+  "POST /cases/batch-group": {
+    "title": "Move several cases to one group",
+    "note": "Requires manage_cases. Supply up to 100 distinct accessible case references. Use null for General. If any case fails, the whole change rolls back.",
+    "sample": {
+      "case_refs": [
+        "00123",
+        "00124"
+      ],
+      "group_id": null
+    },
+    "result": "items contains one case_ref per updated case. Match results by reference, since order can differ from the request."
+  },
+  "GET /case-groups": {
+    "title": "List case groups",
+    "note": "Use these IDs when organizing cases. Groups follow the firm's custom order or alphabetical order, with General last. These categories are separate from user groups.",
+    "sample": {
+      "limit": 50,
+      "offset": 0
+    },
+    "result": "A page of objects with id and name. The General entry has a null id."
+  },
+  "GET /cases/<case_ref>/tasks": {
+    "title": "List tasks for one case",
+    "note": "Use due_by to include tasks due on or before a date. Tasks without a due date are excluded when filtering by date. Repeat statuses for multiple choices.",
+    "sample": {
+      "case_ref": "00123",
+      "statuses": [
+        "Not Started",
+        "Working on it"
+      ],
+      "due_by": "2027-03-31"
+    },
+    "result": "A page of tasks ordered by due_date and id, including title, priority, status, assignees, notes and version."
+  },
+  "POST /cases/<case_ref>/tasks": {
+    "title": "Add a task to a case",
+    "note": "Use the reference in the path and provide a title and priority. Every assignee must be an active member with case access. Omitting status starts the task as Not Started.",
+    "sample": {
+      "case_ref": "00123",
+      "title": "Review the supply agreement",
+      "priority": "High",
+      "due_date": "2027-03-12",
+      "assignees": [
+        "alex@example.com",
+        "sam@example.com"
+      ]
+    },
+    "result": "items contains the task id, external_id, case_ref and version, plus status when supplied."
+  },
+  "GET /tasks": {
+    "title": "Search tasks",
+    "note": "Search accessible tasks across cases. The q filter also checks note text and client names. Use start and end for an inclusive due-date range. Multiple statuses match any selected status.",
+    "sample": {
+      "q": "agreement",
+      "assignee": "alex@example.com",
+      "statuses": [
+        "Working on it",
+        "In Review"
+      ],
+      "start": "2027-03-01",
+      "end": "2027-03-31"
+    },
+    "result": "A page of matching tasks with case_ref, id, external_id, title, due_date, priority, status, assignees, notes and version."
+  },
+  "POST /tasks": {
+    "title": "Create a task by reference",
+    "note": "Send case_ref in the body. For internal administrative work without a client, use the exact string 00000. Leave assignees out to create an unassigned task.",
+    "sample": {
+      "case_ref": "00123",
+      "title": "Prepare the exhibit index",
+      "priority": "Medium",
+      "description": "List each exhibit by date and title.",
+      "due_date": "2027-03-15"
+    },
+    "result": "items contains the new task id, external_id, case_ref and version. Administrative tasks also include administrative set to true."
+  },
+  "GET /tasks/<id>": {
+    "title": "Get one task",
+    "note": "Use the task's id or external_id. Read the current version before editing the task or adding a note so you can detect intervening changes.",
+    "sample": {
+      "id": "8100001234"
+    },
+    "result": "One task object with case_ref, title, description, priority, due_date, status, assignees, notes, version and completed_at."
+  },
+  "PATCH /tasks/<id>": {
+    "title": "Update a task",
+    "note": "Include the latest version to guard against overwriting changes. Supplying assignees replaces the entire list. An empty array clears all assignees, and a null due_date clears the deadline.",
+    "sample": {
+      "id": "8100001234",
+      "version": 1,
+      "status": "In Review",
+      "assignees": [
+        "sam@example.com"
+      ]
+    },
+    "result": "items contains the task id, case_ref and new version, plus status when supplied."
+  },
+  "GET /tasks/<id>/notes": {
+    "title": "Read task notes",
+    "note": "Use the task ID in the path. Notes are ordered oldest first. Follow next_offset to read the rest of a long discussion.",
+    "sample": {
+      "id": "8100001234",
+      "limit": 25,
+      "offset": 0
+    },
+    "result": "A page of notes with id, external_id, task_id, body, author, created_at and a mentions array of email addresses."
+  },
+  "POST /tasks/<id>/notes": {
+    "title": "Add a task note",
+    "note": "Write @ followed by a member's full email address or supply a mentions array. The API combines both lists and checks case access. A new note also increments the task version.",
+    "sample": {
+      "id": "8100001234",
+      "version": 2,
+      "body": "@sam@example.com Please check the revised delivery terms."
+    },
+    "result": "items contains the task id, case_ref, new version, note_id and note_external_id."
+  },
+  "POST /tasks/batch": {
+    "title": "Update several tasks",
+    "note": "Apply the same status, priority, due date or assignee list to up to 100 distinct tasks. Each task must be accessible. Any failure rolls back the entire batch.",
+    "sample": {
+      "ids": [
+        "8100001234",
+        "8100001235"
+      ],
+      "priority": "High",
+      "due_date": "2027-03-19"
+    },
+    "result": "items contains an id, case_ref and updated version for each task, plus status when supplied. Match results by ID because the order can change."
+  },
+  "GET /timesheets": {
+    "title": "Search time entries",
+    "note": "Filter by work date, including both endpoints. Firm admins and Timesheet Admins can see other timekeepers on accessible cases. Other members see their own entries.",
+    "sample": {
+      "case_ref": "00123",
+      "start": "2026-11-01",
+      "end": "2026-11-30",
+      "q": "deposition"
+    },
+    "result": "items lists entries with id, user_email, work_date, minutes, description, status and version, plus total and next_offset. Only Timesheet Admins see billing_override_minutes."
+  },
+  "GET /timesheets/summary": {
+    "title": "Total matching time",
+    "note": "The summary includes all matches regardless of pagination. Set status to Approved to restrict totals to approved entries.",
+    "sample": {
+      "case_ref": "00123",
+      "start": "2026-11-01",
+      "end": "2026-11-30",
+      "status": "Approved"
+    },
+    "result": "entries counts records. minutes totals recorded time, with minutes_by_member and former_members breakdowns. Timesheet Admins also get billable_minutes after overrides, excluding 00000."
+  },
+  "GET /timesheets/pending": {
+    "title": "List time awaiting review",
+    "note": "Timesheet Admins can review Submitted entries on accessible cases. Use the returned IDs for a batch decision.",
+    "sample": {
+      "case_ref": "00123",
+      "email": "jordan@example.com"
+    },
+    "result": "items contains Submitted entries with id, user_email, work_date, minutes, description and version, plus total and next_offset."
+  },
+  "POST /timesheets": {
+    "title": "Record time",
+    "note": "Record 1 to 1,440 whole minutes for the token owner. Use case 00000 for administrative work.",
+    "sample": {
+      "case_ref": "00123",
+      "work_date": "2026-11-12",
+      "minutes": 45,
+      "description": "Review deposition transcript"
+    },
+    "result": "items[0] gives id, external_id, case_ref, version and status. Client time starts as Submitted. Administrative time is Non-Billable."
+  },
+  "PATCH /timesheets/<id>": {
+    "title": "Correct a time entry",
+    "note": "Edit your own Submitted or Rejected client time. Include the current version to guard against conflicting edits. Saving resubmits the entry and clears prior review.",
+    "sample": {
+      "id": "8439123456",
+      "version": 1,
+      "minutes": 50
+    },
+    "result": "items[0] gives id, case_ref, the updated version and status. Editable administrative entries remain Non-Billable."
+  },
+  "PATCH /timesheets/<id>/billing-override": {
+    "title": "Set or clear billable minutes",
+    "note": "Timesheet Admins must supply the current version. Send 0 to bill no time or null to use recorded minutes. Case 00000 cannot have an override.",
+    "sample": {
+      "id": "8439123456",
+      "version": 2,
+      "billing_override_minutes": 40
+    },
+    "result": "items[0] gives id, case_ref, the new version and unchanged status. Read the entry again to see the override. Recorded minutes stay the same."
+  },
+  "POST /timesheets/batch": {
+    "title": "Update time entry statuses",
+    "note": "Timesheet Admins can change up to 100 distinct entries in one operation. Exclude administrative time. If any entry fails, the entire batch fails.",
+    "sample": {
+      "ids": [
+        "8439123456",
+        "8439123457"
+      ],
+      "status": "Approved",
+      "review_note": "Checked against deposition records."
+    },
+    "result": "items contains id, case_ref, version and status for each changed entry. Match results by ID because the order can differ from the request."
+  },
+  "GET /timers": {
+    "title": "Check the active timer",
+    "note": "Each user can see only their own running timer. Send no query parameters.",
+    "sample": {},
+    "result": "items is empty or contains one timer with user_email, case_ref, description and started_at. The response also includes total and next_offset."
+  },
+  "POST /timers/start": {
+    "title": "Start a timer",
+    "note": "Only one timer can run per user across all cases. Stop the current timer before starting another. The time entry is created when you stop it.",
+    "sample": {
+      "case_ref": "00123",
+      "description": "Prepare deposition outline"
+    },
+    "result": "items[0] gives case_ref. Use GET /timers to read started_at."
+  },
+  "POST /timers/stop": {
+    "title": "Stop a timer and record time",
+    "note": "Send an empty object to round elapsed time up to a whole minute, with a one-minute minimum. Supply minutes to use a specific duration. The work date is the timer start date.",
+    "sample": {},
+    "result": "items[0] gives the new time entry’s id, external_id, case_ref, version and status. Client time is Submitted and administrative time is Non-Billable."
+  },
+  "GET /expenses": {
+    "title": "Search expenses",
+    "note": "Filter by expense date, case, submitter or status. Use case_source=builtin to search the native case directory for this request.",
+    "sample": {
+      "case_ref": "00123",
+      "email": "jordan@example.com",
+      "start": "2026-11-01",
+      "end": "2026-11-30",
+      "q": "filing"
+    },
+    "result": "items lists expense records with amount_cents, status, version and receipts (file IDs), plus total and next_offset."
+  },
+  "GET /expenses/summary": {
+    "title": "Total matching expenses",
+    "note": "Use the same date range as your ledger. The summary covers every match, even when a limit or offset is supplied.",
+    "sample": {
+      "case_ref": "00123",
+      "start": "2026-11-01",
+      "end": "2026-11-30",
+      "status": "Paid to Vendor"
+    },
+    "result": "entries is the count of matching expenses. amount_cents is their combined value in cents."
+  },
+  "POST /expenses": {
+    "title": "Record an expense",
+    "note": "The token owner is the submitter. Enter a positive amount in cents. Administrative expenses under 00000 must be Non-Billable.",
+    "sample": {
+      "case_ref": "00123",
+      "expense_date": "2026-11-12",
+      "amount_cents": 14500,
+      "category": "Court Fees",
+      "description": "Filing fee for motion papers",
+      "status": "Paid to Vendor"
+    },
+    "result": "items contains the new id, external_id, case_ref and version, with status when supplied."
+  },
+  "POST /expenses/batch": {
+    "title": "Update expense statuses",
+    "note": "Firm admins and Timesheet Admins can set one status on up to 100 distinct accessible expenses. The entire batch succeeds or fails together.",
+    "sample": {
+      "ids": [
+        "8045200111",
+        "8045200112"
+      ],
+      "status": "Payment Received"
+    },
+    "result": "items gives id, case_ref, version and status per expense. Match by id or external_id, not array position."
+  },
+  "PATCH /expenses/<id>": {
+    "title": "Correct an expense",
+    "note": "Edit your own expense. Firm admins and Timesheet Admins can edit others’ expenses on accessible cases. Include the current version to guard against conflicting edits.",
+    "sample": {
+      "id": "8045200111",
+      "version": 1,
+      "amount_cents": 14900,
+      "description": "Filing fee including service charge"
+    },
+    "result": "items contains the expense id, case_ref and updated version, with status when supplied."
+  },
+  "POST /expenses/<id>/receipts": {
+    "title": "Link an existing receipt",
+    "note": "Use a file_id from the same case folder. This endpoint links a file already on record. Folders and administrative expenses under 00000 are excluded.",
+    "sample": {
+      "id": "8045200111",
+      "version": 2,
+      "file_id": "sample_receipt_00123_01"
+    },
+    "result": "items contains the expense id, case_ref and new version. Read the expense again to see receipts."
+  },
+  "GET /shipments": {
+    "title": "Search shipments",
+    "note": "Filter by ship_date and delivery status. Results can include shipments marked as subpoenas. Check subpoena_status separately for the response.",
+    "sample": {
+      "case_ref": "00123",
+      "start": "2026-11-01",
+      "end": "2026-11-30",
+      "status": "Shipped"
+    },
+    "result": "items contains shipment details, status, is_subpoena, subpoena_status, response_due and version, plus total and next_offset."
+  },
+  "POST /shipments": {
+    "title": "Record a shipment or subpoena",
+    "note": "Creating a shipment requires Shipping Admin. Set is_subpoena to true to track its response. A new subpoena starts at Waiting, independently of delivery.",
+    "sample": {
+      "case_ref": "00123",
+      "recipient": "North River Supply, Records Department",
+      "contents": "Subpoena for delivery records",
+      "ship_date": "2026-11-13",
+      "method": "Certified mail",
+      "status": "Requested",
+      "is_subpoena": true,
+      "response_due": "2026-12-04"
+    },
+    "result": "items contains the shipment id, external_id, case_ref and version, with delivery status when supplied. Use that same id for subpoena updates."
+  },
+  "PATCH /shipments/<id>": {
+    "title": "Update shipment details",
+    "note": "Use status for delivery. To change a subpoena deadline, supply response_due on a marked shipment. Set it to null to clear the date.",
+    "sample": {
+      "id": "8045200151",
+      "version": 1,
+      "tracking": "SAMPLE-00123-11",
+      "status": "Shipped",
+      "response_due": "2026-12-08"
+    },
+    "result": "items contains the shipment id, case_ref and updated version, with delivery status when supplied."
+  },
+  "POST /shipments/batch": {
+    "title": "Update delivery statuses",
+    "note": "Apply a single delivery status to up to 100 distinct accessible shipments. This leaves subpoena responses unchanged. A failed item blocks the batch.",
+    "sample": {
+      "ids": [
+        "8045200151",
+        "8045200152"
+      ],
+      "status": "RR Received"
+    },
+    "result": "items gives the id, case_ref, updated version and delivery status for each shipment."
+  },
+  "GET /subpoenas": {
+    "title": "Search subpoena responses",
+    "note": "Only shipments marked as subpoenas appear. Date filters apply to response_due, so a date range excludes records without a deadline.",
+    "sample": {
+      "case_ref": "00123",
+      "status": "Waiting",
+      "start": "2026-12-01",
+      "end": "2026-12-31"
+    },
+    "result": "items lists shipment records with delivery status in status, response in subpoena_status and the response_due date, plus total and next_offset."
+  },
+  "GET /subpoenas/outstanding": {
+    "title": "List outstanding subpoenas",
+    "note": "Returns only Waiting responses, including future deadlines. Omit date filters to include undated items, or set end for a due-by cutoff.",
+    "sample": {
+      "case_ref": "00123",
+      "end": "2026-12-08"
+    },
+    "result": "items contains matching Waiting shipments with id, version and response_due, plus total and next_offset."
+  },
+  "PATCH /subpoenas/<id>": {
+    "title": "Record a subpoena response",
+    "note": "Use the shipment id and current version. Here status updates the response only. Edit the deadline through PATCH /shipments/<id>.",
+    "sample": {
+      "id": "8045200151",
+      "version": 2,
+      "status": "Received"
+    },
+    "result": "items contains id, case_ref, the updated shipment version and the new response in status. On subsequent reads it appears in subpoena_status."
+  },
+  "POST /subpoenas/batch": {
+    "title": "Update subpoena responses",
+    "note": "Set one response for up to 100 distinct subpoena shipments. An unmarked shipment causes the whole batch to fail. Delivery statuses stay unchanged.",
+    "sample": {
+      "ids": [
+        "8045200151",
+        "8045200152"
+      ],
+      "status": "Received"
+    },
+    "result": "items gives id, case_ref, the updated shipment version and the response in status for each record."
+  }
+}

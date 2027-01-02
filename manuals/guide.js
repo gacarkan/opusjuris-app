@@ -11,6 +11,7 @@
     pdfTools: "Opus-Juris-Mini-PDF-Tutorial.pdf"
   }
   const products = {
+    ...(data.api ? {api: {name: "API Reference"}} : {}),
     suite: {name: "Full Suite", caption: "Find a case, assign work and take a document from first draft to signature. Includes Desktop, Mini and the account portal.", hero: [3, 1]},
     mini: {name: "Mini", caption: "Find a case file, check today’s work and coordinate with your group. Follow a PDF through signing or trace a payment to an invoice.", hero: [0, 2]},
     word: {name: "Word Plugin", caption: "Work inside Microsoft Word. Revise selected text, check citations, read a decision and prepare a clean copy to share.", hero: [1, 1]},
@@ -73,7 +74,11 @@
       const rank = p => terms.filter(t => norm(p.page.title).includes(t)).length
       matches.sort((a,b)=>rank(b)-rank(a))
       nav.innerHTML = `<p role="status">${matches.length} ${matches.length===1?"topic":"topics"} in ${product.name}</p>` +
-        matches.map(m=>`<a href="${m.path}"${active(m.path)}><b>${escape(m.ch.title)}</b>${escape(m.page.title)}</a>`).join("") +
+        matches.map(m=>{
+          const r=m.page.route
+          const label=r ? r.method+" "+r.path : m.ch.title
+          return `<a href="${m.path}"${active(m.path)}><b>${escape(label)}</b>${escape(m.page.title)}</a>`
+        }).join("") +
         (matches.length?"":"<p>Try a shorter term or select another manual above.</p>")
       nav.scrollTop=0
       return
@@ -161,10 +166,11 @@
     $("notice").textContent=""
     const candidate=location.hash.split("/")[0].slice(1)
     const nextKey=Object.hasOwn(products,candidate)?candidate:"suite"
+    const sameReference=key==="api" && nextKey==="api"
     if(key!==nextKey) search.value=""
     key=nextKey
     product=products[key]
-    $("manualDownload").innerHTML=pdfControl(key,product.name)
+    $("manualDownload").innerHTML=key==="api" ? window.OJApi.controls(embedded) : pdfControl(key,product.name)
     current=urls.get(location.hash)
     const tools=location.hash==="#mcp/tools"
     path=current?.path || (tools ? location.hash : "#"+key)
@@ -177,6 +183,19 @@
     }
     search.placeholder="Search "+product.name
     sidebar()
+    if(key==="api") {
+      document.title = (current ? current.page.title+" · " : "")+"API Reference · Opus Juris"
+      if(!sameReference) main.innerHTML=window.OJApi.document()
+      const target=current && $(current.path.slice(1))
+      if(target) {
+        target.focus({preventScroll:true})
+        target.scrollIntoView({block:"start"})
+      } else {
+        window.scrollTo(0,0)
+        main.focus({preventScroll:true})
+      }
+      return
+    }
     document.title = [current?.page.title || (tools?"Tool directory":""),product.name+" manual","Opus Juris"].filter(Boolean).join(" · ")
     main.innerHTML=tools?directory():current?article():overview()
     if(tools) {
@@ -252,6 +271,9 @@
   })
   document.querySelector(".skip").onclick=e=>{e.preventDefault();drawer(false);main.focus()}
   document.addEventListener("click",e=>{
+    if(e.target.closest("#apiPrint") && !embedded) window.print()
+    const anchor=e.target.closest("[data-api-link]")
+    if(anchor) copy(new URL(anchor.dataset.apiLink,location.href).href)
     const pdf=e.target.closest("button[data-pdf]")?.dataset.pdf
     if(pdf && Object.hasOwn(pdfFiles,pdf)) copy(new URL(pdfBase+pdfFiles[pdf],location.href).href,true)
     if(e.target.matches("#copy")) copy(location.href)
