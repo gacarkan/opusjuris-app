@@ -4,6 +4,8 @@
 //   node --test "test/word/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
+const fs = require("fs");
+const path = require("path");
 const h = require("./harness");
 
 const DOC = "The standard is settled. Lepis v. Lepis, 83 N.J. 139, 145 (1980). A complaint must be plausible. " +
@@ -307,6 +309,48 @@ test("the account screen: balance, spending, prices, the person's computers, Sig
   assert.strictEqual(out[0].auth, "Bearer oj_mcpu_a1");
   assert.deepStrictEqual(out[0].body, { refresh_token: "oj_mcpr_r1" });
   assert.strictEqual(text(p.doc.querySelector(".oj-gate-note") || null), "", "nothing is said of it: the person asked to sign out");
+  p.close();
+});
+
+// The owner, 2027-01-01: "mcp and standalone word plugin have online interactive tutorials in their help section use these",
+// "in word tutorial a click takes them to the tutorial in the default browser".
+test("Help and tutorials: every chapter of the online Word tutorial, each opened in the person's browser and never in the pane", async () => {
+  const p = await h.signedIn();
+  p.$("ojBalance").click();
+  await h.until(() => p.$("ojSignOut"));
+  const row = p.doc.querySelector('.oj-menu-row[data-go="help"]');
+  assert.ok(row, "the account screen has the row"); assert.strictEqual(text(row), "Help and tutorials");
+  const before = p.server.calls.length;
+  row.click();
+  await h.until(() => p.doc.querySelector(".oj-tut"));
+  const rows = Array.from(p.doc.querySelectorAll(".oj-tut"));
+  // the chapters are the manual's own: the file the accounts site serves is read here, so a renamed chapter fails this test
+  const win = {}; new Function("window", fs.readFileSync(path.join(__dirname, "..", "..", "manuals", "word.js"), "utf8"))(win);
+  const chapters = win.OJManuals.word;
+  assert.deepStrictEqual(rows.map((r) => r.getAttribute("data-tut")), chapters.map((c) => c.slug).concat([""]));
+  assert.deepStrictEqual(rows.slice(0, -1).map((r) => text(r.querySelector(".oj-row-t"))), chapters.map((c) => c.title));
+  assert.strictEqual(text(rows[rows.length - 1]), "All tutorials");
+  assert.match(text(p.$("screen")), /opens in your browser/); assert.match(text(p.$("screen")), /info@opusjuris\.com/);
+  for (const r of rows) r.click();
+  assert.deepStrictEqual(p.office.opened, chapters.map((c) => "https://app.opusjuris.com/manuals/#word/" + c.slug).concat(["https://app.opusjuris.com/manuals/#word"]));
+  assert.strictEqual(p.doc.querySelector("iframe"), null, "nothing of the tutorial is shown inside the pane");
+  assert.strictEqual(p.server.calls.length, before, "help asks nothing of the server, so it costs nothing");
+  assert.strictEqual(p.doc.querySelectorAll(".oj-tut").length, rows.length, "the help screen stays as it was");
+  p.$("backBtn").click();
+  await h.until(() => p.$("ojSignOut"));
+  assert.deepStrictEqual(p.errors, []);
+  p.close();
+});
+
+test("signed out, the first-time link opens the tutorial's first chapter in the browser", async () => {
+  const p = h.open();
+  await h.tick(30);
+  const a = p.$("ojGateHelp");
+  assert.ok(a); assert.strictEqual(text(a), "Open the tutorial");
+  a.click();
+  assert.deepStrictEqual(p.office.opened, ["https://app.opusjuris.com/manuals/#word/start"]);
+  assert.ok(p.$("ojSignIn"), "the signed-out screen is still there");
+  assert.strictEqual(p.server.calls.length, 0);
   p.close();
 });
 

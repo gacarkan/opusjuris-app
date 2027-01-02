@@ -115,7 +115,8 @@
       (note ? '<p class="oj-gate-note">' + esc(note) + "</p>" : "") +
       '<button id="ojSignIn" class="btn primary block" type="button">Sign in</button>' +
       '<div id="ojGateFlash" class="flash"></div>' +
-      '<p class="oj-gate-foot">No account yet? <a id="ojJoin" href="#" role="button">Sign up on the Opus Juris accounts site</a></p>');
+      '<p class="oj-gate-foot">No account yet? <a id="ojJoin" href="#" role="button">Sign up on the Opus Juris accounts site</a></p>' +
+      '<p class="oj-gate-foot">First time here? <a id="ojGateHelp" href="#" role="button">Open the tutorial</a></p>');
     var btn = $("ojSignIn");
     if (btn) btn.addEventListener("click", function () {
       btn.disabled = true; btn.textContent = "Waiting for sign-in...";
@@ -129,6 +130,8 @@
     });
     var join = $("ojJoin");
     if (join) join.addEventListener("click", function (ev) { ev.preventDefault(); OJ().openBrowser(OJ().config.site + "/join/"); });
+    var gh = $("ojGateHelp");
+    if (gh) gh.addEventListener("click", function (ev) { ev.preventDefault(); OJ().openBrowser(tutorialUrl("start")); });
   }
   function opening() { gate('<h1 class="oj-gate-h">Opus Juris Word</h1><p class="oj-gate-p">Opening...</p>'); }
   function entered() { paintBalance(); return hooks.enter(); }
@@ -209,6 +212,7 @@
         (bal && bal.role === "holder" ? '<button class="oj-menu-row" type="button" data-go="sharing">Who shares my tokens</button>' : "") +
         '<button class="oj-menu-row" type="button" data-go="usage">Usage</button>' +
         '<button class="oj-menu-row" type="button" data-go="machines">My computers</button>' +
+        '<button class="oj-menu-row" type="button" data-go="help">Help and tutorials</button>' +
       "</div>" +
       pricesHtml(me.prices) +
       '<div class="card"><button id="ojSignOut" class="btn secondary block" type="button">Sign out</button></div>';
@@ -239,7 +243,7 @@
       "</div>";
   }
   function wireAccount(again) {
-    var rows = document.querySelectorAll(".oj-menu-row");
+    var rows = document.querySelectorAll(".oj-menu-row[data-go]");
     for (var i = 0; i < rows.length; i++) rows[i].addEventListener("click", function () { pane().showScreen(this.getAttribute("data-go")); });
     var out = $("ojSignOut"); if (out) out.addEventListener("click", function () { OJ().signOut(); });
     if (again === true) return;
@@ -248,6 +252,31 @@
       var s = $("screen");
       if (s && pane().current && pane().current() === "account") { s.innerHTML = accountHtml(); wireAccount(true); }
     }, function () {});
+  }
+
+  // Help (the owner, 2027-01-01: "mcp and standalone word plugin have online interactive tutorials in their help section use these",
+  // "in word tutorial a click takes them to the tutorial in the default browser"). The chapters are the Word manual's own, by their
+  // addresses on the accounts site (manuals/word.js there); a click opens that chapter in the person's browser, never in the pane.
+  var TUTORIALS = [["start", "Start in Microsoft Word", "Install the add-in, sign in and find the tools."],
+                   ["draft", "Draft and revise", "Rewrites, reviewing changes, spelling and analysis."],
+                   ["citations", "Citations and authorities", "Validation, format, short forms, quotations and the table of authorities."],
+                   ["research", "Research in the pane", "Decisions, statutes and rules, the library and bookmarks."],
+                   ["privacy", "Prepare a sharing copy", "Redaction, document properties and finishing revisions."],
+                   ["account", "Account, usage and computers", "Balance, usage, sharing tokens and changing computers."]];
+  function tutorialUrl(chapter) { return OJ().config.site + "/manuals/#word" + (chapter ? "/" + chapter : ""); }
+  function helpHtml() {
+    return '<div class="card">' + head("Tutorials") +
+        '<div class="oj-row-s">Step by step, with a picture of every screen. Each one opens in your browser.</div>' +
+      "</div>" +
+      '<div class="card oj-menu">' +
+        TUTORIALS.map(function (t) { return '<button class="oj-menu-row oj-tut" type="button" data-tut="' + esc(t[0]) + '"><span class="oj-row-t">' + esc(t[1]) + '</span><span class="oj-row-s">' + esc(t[2]) + "</span></button>"; }).join("") +
+        '<button class="oj-menu-row oj-tut" type="button" data-tut=""><span class="oj-row-t">All tutorials</span></button>' +
+      "</div>" +
+      '<div class="card"><div class="oj-row-s">Questions? Write to <b>info@opusjuris.com</b></div></div>';
+  }
+  function wireHelp() {
+    var rows = document.querySelectorAll(".oj-tut");
+    for (var i = 0; i < rows.length; i++) rows[i].addEventListener("click", function () { OJ().openBrowser(tutorialUrl(this.getAttribute("data-tut"))); });
   }
 
   function machinesScreenHtml() { return '<div class="card">' + head("My computers") +
@@ -371,6 +400,7 @@
     S.machines = { title: "My computers", render: machinesScreenHtml, wire: wireMachines, back: goAccount };
     S.sharing = { title: "Who shares my tokens", render: sharingHtml, wire: wireSharing, back: goAccount };
     S.usage = { title: "Usage", render: usageHtml, wire: wireUsage, back: goAccount };
+    S.help = { title: "Help", render: helpHtml, wire: wireHelp, back: goAccount };
   }
 
   // ── start ─────────────────────────────────────────────────────────────────
@@ -408,5 +438,5 @@
   }
 
   window.OJShell = { start: start, refusalHtml: refusalHtml, buyHtml: buyHtml, wireBuy: function () {}, kindWords: kindWords,
-                     paintBalance: paintBalance, _: { signedOut: signedOut, machinesFull: machinesFull } };
+                     paintBalance: paintBalance, tutorialUrl: tutorialUrl, _: { signedOut: signedOut, machinesFull: machinesFull, TUTORIALS: TUTORIALS } };
 })();
