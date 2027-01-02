@@ -12,6 +12,8 @@ const { JSDOM, VirtualConsole } = require(path.join(process.env.OPUS_APP_DIR || 
 
 const ROOT = path.join(__dirname, "..");
 const API = "https://api.example.test";
+const PROJECT = "https://zmoxcoasqqozqkopbbrk.supabase.co";
+const PARTS = PROJECT + "/storage/v1/object/sign/portal-installers/";
 const AUTH = "https://auth.example.test";
 const FEED = AUTH + "/functions/v1/update/portal-installers";
 const ARCHIVE = "https://api.github.com/repos/gacarkan/opus-juris-releases/releases";
@@ -25,17 +27,19 @@ function installer(product, channel, version, more) {
   const name = { desktop: "Opus-Juris-Setup-", mini: "Opus-Juris-Mini-Setup-", word: "OpusJurisWord-Setup-" }[product] + version + ".exe";
   return Object.assign({ product, channel, name, version, size: 50 * 1048576, published: "2026-12-23T12:00:00Z", url: CDN + name }, more || {});
 }
-// A release as the accounts API's /api/portal-installers names it: no address, only an opaque revision.
+// A release as the installer function names it. Large test files only exercise catalog rendering.
 function release(product, channel, version, more) {
   const name = { desktop: "Opus-Juris-Setup-", mini: "Opus-Juris-Mini-Setup-", word: "OpusJurisWord-Setup-" }[product] + version + ".exe";
-  return Object.assign({ product, channel, name, version, size: 2048, published: "2026-12-23T12:00:00Z",
-    revision: crypto.createHash("sha256").update(channel + "/" + name).digest("hex") }, more || {});
+  const size = more?.size ?? 2048;
+  const bytes = size > 0 && size <= 65536 && Number.isInteger(size) ? exe(size) : Buffer.from(name);
+  return Object.assign({ product, channel, name, version, size, published: "2026-12-23T12:00:00Z",
+    revision: crypto.createHash("sha256").update(bytes).digest("hex") }, more || {});
 }
 // What the API lists for an account: "firm" (Desktop and Mini), "word" (Word), or with no account every release there is.
 const DRIVE = (account) => [
-  release("desktop", "alpha", "4.5.14"), release("desktop", "beta", "4.5.15", { published: "2026-12-31T12:00:00Z", size: 4096 }),
-  release("mini", "alpha", "1.4.0"), release("mini", "beta", "1.4.1", { published: "2026-12-31T12:00:00Z" }),
-  release("word", "alpha", "1.0.0.0"), release("word", "beta", "1.0.0.1", { published: "2026-12-31T12:00:00Z" }),
+  release("desktop", "alpha", "4.5.14"), release("desktop", "beta", "4.5.15", { published: "2026-12-21T12:00:00Z", size: 4096 }),
+  release("mini", "alpha", "1.4.0"), release("mini", "beta", "1.4.1", { published: "2026-12-21T12:00:00Z" }),
+  release("word", "alpha", "1.0.0.0"), release("word", "beta", "1.0.0.1", { published: "2026-12-21T12:00:00Z" }),
 ].filter((f) => !account || (f.product === "word") === (account === "word"));
 // A file of that many bytes that begins as a Windows program does. Nothing in it can run.
 const exe = (size) => Buffer.concat([Buffer.from("MZ"), Buffer.alloc(Math.max(0, size - 2), 0x20)]);
@@ -43,11 +47,11 @@ const exe = (size) => Buffer.concat([Buffer.from("MZ"), Buffer.alloc(Math.max(0,
  *  goes to `rest` (path, body, headers, init), when given. */
 function driveServer(files, rest) {
   return (p, body, headers, init) => {
-    if (p === "/api/portal-installers") return { json: { ok: true, partial: false, files } };
-    if (p === "/api/download-installer") {
+    if (p === "/functions/v1/portal-installers") return { json: { ok: true, partial: false, files } };
+    if (p === "/functions/v1/portal-installers/download") {
       const f = files.find((x) => x && x.revision === body.revision && x.product === body.product && x.channel === body.channel);
       if (!f) return { status: 409, json: { ok: false } };
-      return { headers: { "Content-Type": "application/octet-stream", "Content-Length": String(f.size), "Content-Disposition": 'attachment; filename="' + f.name + '"' }, bytes: exe(f.size) };
+      return { headers: {}, json: {ok: true, revision: f.revision, size: f.size, parts: [{size: f.size, url: PARTS + f.revision + "/0?token=example"}]} };
     }
     return rest ? rest(p, body, headers, init) : null;
   };
@@ -75,6 +79,8 @@ function makeWindow(html, o) {
   vc.on("error", (m) => seen.errors.push(String(m)));
   const dom = new JSDOM(html, { url: o.url, runScripts: "outside-only", pretendToBeVisual: true, virtualConsole: vc });
   const w = dom.window;
+  Object.defineProperty(w.crypto, "subtle", {value: crypto.webcrypto.subtle});
+  seen.parts = [];
   if (o.now) {
     w.eval("(() => { const Real = Date, NOW = " + Date.parse(o.now) + "; class Fixed extends Real { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } } window.Date = Fixed; })()");
   }
@@ -108,7 +114,14 @@ function makeWindow(html, o) {
     Object.entries(r.headers || {}).forEach(([k, v]) => { heads[k.toLowerCase()] = String(v); });
     return { ok: status >= 200 && status < 300, status,
       headers: { get: (name) => (String(name).toLowerCase() in heads ? heads[String(name).toLowerCase()] : null) },
-      body: { cancel: async () => { seen.cancelled += 1; } },
+      body: { cancel: async () => { seen.cancelled += 1; }, getReader: () => {
+        let done = false;
+        return {read: async () => {
+          if (done) return {done};
+          done = true;
+          return {done: false, value: r.bytes || Buffer.from(r.text || JSON.stringify(r.json))};
+        }, cancel: async () => {seen.cancelled += 1;}};
+      } },
       blob: async () => { if (r.bytes !== undefined) return new Blob([r.bytes]); return new Blob([r.text !== undefined ? r.text : JSON.stringify(r.json)]); },
       // a body that is not JSON fails here with the parser's own words, as a browser's does
       json: async () => { if (r.bytes !== undefined) return JSON.parse(Buffer.from(r.bytes).toString("latin1")); if (r.text !== undefined) return JSON.parse(r.text); return r.json; } };
@@ -137,8 +150,13 @@ function makeWindow(html, o) {
       seen.archive.push({ url, init, page, auth: (init.headers || {}).Authorization });
       if (!o.archive) { seen.other.push(url); throw new Error("the public archive was asked: " + url); }
       made = o.archive(page, init);
-    } else if (url.indexOf(API + "/api/") === 0) {
-      const p = url.slice(API.length), headers = init.headers || {};
+    } else if (url.startsWith(PARTS)) {
+      seen.parts.push({url, init});
+      const found = DRIVE().find(f => url.startsWith(PARTS + f.revision + "/"));
+      made = o.part ? o.part(url, init) : found && {bytes: exe(found.size),
+        headers: {"Content-Type": "application/octet-stream", "Content-Length": String(found.size)}};
+    } else if (url.startsWith(API + "/api/") || url.startsWith(PROJECT + "/functions/v1/portal-installers")) {
+      const p = new URL(url).pathname, headers = init.headers || {};
       seen.calls.push([p, body || {}, headers.Authorization || "", init]);
       made = o.server ? o.server(p, body || {}, headers, init) : null;
     } else if (/word-terms\.html$/.test(url)) {
@@ -242,4 +260,4 @@ async function openMember(o) {
   return h;
 }
 
-module.exports = { openPanel, openAccounts, openMember, installer, CATALOG, release, DRIVE, driveServer, exe, panel, links, buttons, tick, file, API, AUTH, FEED, ARCHIVE, CDN, RELEASES, ROOT };
+module.exports = { openPanel, openAccounts, openMember, installer, CATALOG, release, DRIVE, driveServer, exe, panel, links, buttons, tick, file, API, PROJECT, PARTS, AUTH, FEED, ARCHIVE, CDN, RELEASES, ROOT };
